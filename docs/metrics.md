@@ -1,0 +1,203 @@
+# 指标与生成端健康口径（internal/metrics、internal/health、internal/platform）
+
+本文说明 gostress 运行期指标的统计口径、快照字段来源，以及生成端健康状态的判定规则。
+实现位置：
+
+- `internal/metrics`：请求/事务计数、HDR 延迟、1 秒序列、错误采样、快照。
+- `internal/health`：runtime/metrics 采样、阈值状态机、Preflight、Environment。
+- `internal/platform`：操作系统资源上限（动态端口、文件句柄、RSS）。
+
+## 1. 请求（Request）与事务（Transaction）
+
+每次目标侧 HTTP 尝试计为一次请求，由引擎在 `exec.Host.Do` 返回后调用
+`RecordRequest(name, outcome, elapsed, bytesIn, bytesOut, errClass)`
+记录一次。每个业务事务结束时调用 `RecordTransaction(name, outcome, elapsed)`。
+
+outcome 只有三种，分别累计：
+
+| outcome | 含义 | 计入 QPS/TPS 分子 | 记录延迟 | 失败率分子 |
+|---|---|---|---|---|
+| `success` | 目标返回且通过断言 | 是 | 是 | 否 |
+| `target_error` | 目标/断言侧失败（HTTP 错误码、超时、校验失败） | 是 | 是 | 是 |
+| `generator_error` | 压测机自身失败（DNS、连接池、脚本执行等） | **否** | **否** | 是 |
+
+设计要点：
+
+- 目标侧吞吐只衡量“能打到目标并拿到结果”的请求，因此
+  `qps = (success + target_errors) / elapsed`，生成端错误不计入 QPS 分子；
+  生成端错误仍计入 `total` 与 `generator_errors`，保证三类计数相加等于请求总数。
+- 生成端错误不写入延迟直方图，避免压测机自身故障污染目标 P99。
+- `RecordRequest` 的 `errClass` 参数仅为引擎接口对齐保留；错误分类与采样统一走
+  `RecordError`，避免同一次错误被重复计数。
+- 每个请求名/事务名独立累计，快照按 name 字典序排序输出。
+
+### 速率（Rate）
+
+对请求与事务分别计算 `model.Rate`：
+
+- `total = success + target_errors + generator_errors`
+- `Avg = (success + target_errors) / elapsed_seconds`（实际 elapsed，最终报告用 `FinalSnapshot` 的精确时长）
+- `SuccessAvg = success / elapsed_seconds`
+- `Current = 最近 10 个完整 1 秒桶的 QPS 值平均`；不足 10 个时按已有桶平均；还没有 Tick 的桶时为 0
+- `FailureRate = (target_errors + generator_errors) / total`（total 为 0 时为 0）
+
+TPS 公式与 QPS 完全相同，只是数据源为事务。
+
+## 2. 延迟（HDR Histogram）
+
+- 依赖：`github.com/HdrHistogram/hdrhistogram-go v1.4.0`（go.mod 由项目统一维护）。
+- 参数：最低可分辨值 1µs，最高可跟踪值 120s，3 位有效数字（`New(1, 120_000_000, 3)`）。
+- 每个指标名持有自己的累计直方图与 1 秒区间直方图，由该指标的 `sync.Mutex` 保护；
+  直方图在首次记录延迟时才分配（只有生成端错误的指标不占内存）。
+- 记录范围：`success` 与 `target_error`；`generator_error` 不记录。
+- 分位数 P50/P90/P95/P99 由 HDR 分位查询得到；`avg` 与 `max` 用采集时记录的
+  精确微秒值计算，不受桶宽影响；`count` 等于 success + target_errors。
+- 快照中的整体延迟（`Latency.Request` / `Latency.Transaction`）是各指标名累计直方图
+  的合并结果，因此 `count` 与各 name 的 count 之和一致。
+- 序列点中的 `P95RequestMS` / `P95TransactionMS` 是最近一个完整 1 秒桶的区间 P95：
+  Tick 时把各指标区间直方图合并后取 P95，并把区间直方图清零。
+
+## 3. 时间序列（1 秒桶）
+
+引擎每秒调用一次 `Tick(now, gen)`：
+
+- 关闭当前区间：交换并清零所有区间计数与区间直方图；追加一个 `model.SeriesPoint`。
+- `T`：距运行开始的整秒数。
+- `QPS/QPSuccess/TPS/TPSSuccess`：本桶计数 / 本桶实际时长（正常为 1s，边界抖动按实际时长归一）。
+- `TargetErrors/GeneratorErrors`：本桶请求侧的对应计数。
+- `Users`：最近一次 `SetUsers` 的 active 用户数。
+- `CPU/GCCPU/SchedP99MS`：最近一次健康采样值（来自 `gen`）。
+- 保留上限：`Options.SeriesLimit` 默认 14400（4 小时 × 1Hz），超出后丢弃最旧点。
+- 快照窗口：`Snapshot(now, false)` 只返回最近 600 个点（API 默认），
+  `Snapshot(now, true)` 与 `FinalSnapshot` 返回全部保留点；`Series()` 返回全部保留点的副本。
+
+## 4. 错误采样
+
+`RecordError(class, side, message, sample)` 由引擎/脚本运行时调用：
+
+- 错误按 `class + side` 聚合，`count` 累加全部出现次数，`first_seen/last_seen` 记录首末时间。
+- 最多保留 **50 类**：49 个具名类 + 1 个 `other` 溢出类；超出部分计入 `other`，
+  不会丢计数。
+- 每类最多保留 **3 条样例**（去重后按出现顺序，`Sample` 字段用换行连接）。
+- `message` 截断到 **1KiB**（UTF-8 边界安全），`class` / `side` 也做了长度上限；
+  `class` 为空记为 `unknown`，`side` 为空记为 `generator`。
+- 快照 `Errors` 按 count 降序、class/side 升序排序，最多 50 条。
+
+## 5. 指标基数上限
+
+- 请求名与事务名各自最多 **1000 个**（含 `other`）。
+- 新 name 超过上限时合并进保留名 `other`，计数不丢失；同时在
+  `Quality.Notes` 中记录一条 warning：
+  `metrics: request metric cardinality exceeded 1000; ...`（每个命名空间只记一次）。
+- 空 name 归一为 `unnamed`，非法 UTF-8 会被修正，超长 name 截断到 256 字节。
+- 说明：指标名来自脚本/场景配置，属于受信输入；上限用于防止意外或恶意脚本耗尽内存。
+
+## 6. 快照与质量（Quality）
+
+`Snapshot(now, includeSeries)` 在只读锁内复制指标引用后生成不可变副本，包含：
+
+- `RunID/Name/Status/StartedAt/ElapsedSeconds/Config/Script/Users`
+- `QPS/TPS`（公式见上）
+- `Latency`、`Requests`（按 name 排序）、`Transactions`（按 name 排序）、`Errors`
+- `Generator`：最近一次健康快照
+- `Quality`：
+  - `health_state` 取最近一次健康采样的 state（未采样时视为 ok）
+  - `generator_limited = (health_state == critical)`，与契约一致
+  - `notes` 包含内部 warning（如基数超限）与生成端 critical 提示
+- `Preflight`：若通过 `SetPreflight` 注入则原样带出
+- `Series`：按 `includeSeries` 截取
+
+`FinalSnapshot(now)` 使用 `now - StartedAt` 的最终精确时长重算 Avg，
+设置 `FinishedAt`；若状态仍为 active 则标记为 `completed`（调用方已 SetStatus 终态时保持不变），
+并带出全部 series 与质量标记。
+
+`Collector` 额外提供 `SetStatus`、`SetPreflight` 两个可选集成方法；契约要求的
+`New/RecordRequest/RecordTransaction/RecordError/SetUsers/Tick/Snapshot/FinalSnapshot/Series`
+签名保持不变。并发安全：计数为原子量，name 表用读写锁，延迟直方图用各指标互斥锁；
+`-race` 测试覆盖并发记录 + Tick + 快照。
+
+## 7. 生成端健康（internal/health）
+
+每秒 `Sample(now)` 一次，读取以下 runtime/metrics（精确名称）：
+
+| 指标 | 用途 |
+|---|---|
+| `/cpu/classes/total:cpu-seconds` | CPU 总时间（累计） |
+| `/cpu/classes/idle:cpu-seconds` | 空闲 CPU 时间（累计） |
+| `/cpu/classes/gc/total:cpu-seconds` | GC 占用 CPU 时间（累计） |
+| `/sched/latencies:seconds` | 调度延迟直方图（累计，取区间差分 P99） |
+| `/sched/goroutines:goroutines` | goroutine 数 |
+| `/memory/classes/total:bytes` | 进程内存总量（HeapMB） |
+
+计算口径：
+
+- `CPU = ((total - idle) 的区间增量 / elapsed) / CPUs`，钳制到 [0,1]。
+- `GCCPU = gc/total 的区间增量 / total 的区间增量`，钳制到 [0,1]，即 GC 占全部 CPU 时间的比例。
+- `SchedP99MS = 区间内 /sched/latencies 差分直方图的 P99`（首采样用累计直方图；
+  区间无样本时沿用上次值）。
+- `RSSMB` 来自 `platform.RSSMB()`。
+
+阈值与状态机（默认值；`model.HealthThresholds` 中零值取默认）：
+
+| 信号 | warn | critical |
+|---|---|---|
+| CPU 忙占比 | 0.85 | 0.95 |
+| GC CPU 占比 | 0.10 | 0.20 |
+| 调度 P99 | 2ms | 10ms |
+
+- 进入 warn / critical 需要 **连续 3 次** 采样超过对应阈值（逐信号计数，满足任一信号即可升级）。
+- 一旦当前瞬时值低于当前状态对应阈值，立即降级；降级不要求连续次数。
+- 事件最多保留 100 条：记录状态变化，以及 critical 期间出现的不同关键信号（相同 critical 原因不重复刷事件）。
+- `Limited()` 在**出现过** critical 后保持为 true（latch），用于标记本次运行结果可能受生成端影响；
+  快照里的 `GeneratorLimited` 则严格按 `当前 health_state == critical` 计算（契约要求）。
+- 第一个采样仅建立累计基线，CPU/GCCPU 返回 0；第二个采样起输出区间速率。
+
+`Preflight(cfg, dataDir)` 只返回 warning，绝不阻塞启动：
+
+1. `data_dir` 可写性（MkdirAll + 临时文件写入/删除）；
+2. `platform.Detect()` 的连接预算（文件句柄、动态端口）；
+3. `base_url` 主机 DNS（3 秒超时；IP 字面量跳过解析）；
+4. 平台资源信息（level=info）。
+
+`Environment()` 返回 hostname、os/arch、CPUs、Go 版本、`internal/version` 的 gostress 版本、
+启动时间与平台 limits（`limits` map，含 dynamic_ports / max_open_files / 平台 Detail）。
+
+## 8. 平台资源（internal/platform）
+
+`Detect()` 与 `RSSMB()` 按构建标签分为 Windows / Unix：
+
+- **Windows**：`HKLMSYSTEMCurrentControlSetServicesTcpipParameters` 的
+  `DynamicPortRangeStartPort` + `DynamicPortRangeNumberOfPorts`
+  （未配置时回退 49152 / 16384，即默认 49152–65535）；`MaxOpenFiles = 0`（无低句柄上限）；
+  RSS 用 `K32GetProcessMemoryInfo`（psapi 回退）读取进程工作集。
+- **Unix**：`syscall.Getrlimit(RLIMIT_NOFILE)` 取 soft limit；
+  动态端口读 `/proc/sys/net/ipv4/ip_local_port_range`（缺失则 0）；
+  RSS 优先 `/proc/self/statm`，回退 `syscall.Getrusage(RUSAGE_SELF).Maxrss`
+  （Linux/BSD 为 KB、macOS 为字节）。
+- 其他平台：返回空 limits、RSS 0。
+
+`Limits.Detail` 携带 `dynamic_port_start/end`、来源等可追溯信息，供环境报告展示。
+
+## 9. 验证
+
+`internal/metrics`、`internal/health`、`internal/platform` 的单元测试覆盖：
+
+- QPS/TPS 三类 outcome 公式、失败率、per-name 聚合与排序、bytes、整体延迟合并；
+- 当前速率（最近 10 个完整 1 秒桶）与累计 Avg（实际 elapsed）；
+- HDR 分位精度（1µs–1000µs 精确）、序列窗口（600/全部）、SeriesLimit 截断；
+- 错误采样（50 类上限、3 条样例、1KiB 截断、other 溢出）；
+- 指标基数上限与 other 合并、Quality warning；
+- FinalSnapshot 最终时长/FinishedAt/quality、空快照、并发记录 + Tick + 快照（-race）；
+- 健康阈值注入（假采样器）：连续 3 次升级、立即降级、事件上限、Limited latch、GC/调度 P99 口径；
+- Preflight（dataDir、DNS 3s、连接预算、IP 跳过解析）与 Environment 字段；
+- Windows/Unix 构建标签与平台检测。
+
+运行命令（Windows 本机需要 cgo 才能启用 race；仓库自带 Go 工具链见 `scripts/env.ps1`）：
+
+```powershell
+. scripts/env.ps1
+$env:CGO_ENABLED = '1'   # 需要能用的 gcc（如 w64devkit）
+go test -race ./internal/metrics ./internal/health ./internal/platform
+```
+
+无 C 编译器时可退化为不带 `-race` 的 `go test ./internal/metrics ./internal/health ./internal/platform`。

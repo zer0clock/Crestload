@@ -1,0 +1,17 @@
+version: 1
+name: status-error-demo
+description: Demonstrates expected status matching and assertions.
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 5000
+flows:
+  - name: expected-error
+    weight: 1
+    steps:
+      - request:
+          name: 404
+          method: GET
+          path: /does-not-exist
+          expect:
+            status: 404
+            body_contains: "not found"

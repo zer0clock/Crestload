@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1018">
+  <meta name="description" content="gostress 高性能压测工具控制台">
+  <title>gostress · 压测控制台</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230b1018'/%3E%3Cpath d='M8 23V9h4l8 9V9h4v14h-4l-8-9v9z' fill='%234cc9f0'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip-link" href="#app-main">跳到主要内容</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#/" aria-label="gostress 压测控制台首页">
+        <span class="brand-mark" aria-hidden="true">gs</span>
+        <span class="brand-name">gostress</span>
+        <span class="brand-tag">压测控制台</span>
+      </a>
+      <nav class="nav" id="main-nav" aria-label="主导航">
+        <a href="#/" data-nav="home">压测配置</a>
+        <a href="#/scripts" data-nav="scripts">脚本</a>
+        <a href="#/history" data-nav="history">历史</a>
+      </nav>
+      <div class="topbar-right">
+        <a id="active-run-link" class="active-run-link" href="#/history" hidden>
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="active-run-text">运行中</span>
+        </a>
+        <span id="app-version" class="app-version"></span>
+      </div>
+    </div>
+  </header>
+  <main id="app-main" class="main" tabindex="-1"></main>
+  <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="false"></div>
+  <noscript><div class="noscript">gostress 控制台需要启用 JavaScript。</div></noscript>
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>

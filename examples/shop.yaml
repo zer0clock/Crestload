@@ -1,0 +1,82 @@
+version: 1
+name: shop-checkout
+description: Login, browse products and checkout in one complex transaction.
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 10000
+  headers:
+    Content-Type: application/json
+variables:
+  email: "user-{{vu.id}}@example.com"
+flows:
+  - name: browse
+    weight: 3
+    wait_ms: {min_ms: 200, max_ms: 800}
+    steps:
+      - request:
+          name: 登录
+          method: POST
+          path: /api/login
+          body: '{"user":"u-{{vu.id}}"}'
+          expect: {status: 200}
+          extract:
+            token: {json: "data.token", required: true}
+      - request:
+          name: 商品列表
+          method: GET
+          path: /api/products
+          headers:
+            Authorization: "Bearer {{token}}"
+          expect: {status: 200}
+          extract:
+            first_id: {json: "items.0.id", required: true}
+      - transaction:
+          name: 查看商品详情
+          steps:
+            - request:
+                name: 商品详情
+                method: GET
+                path: "/api/products/{{first_id}}"
+                headers:
+                  Authorization: "Bearer {{token}}"
+                expect: {status: 200}
+  - name: checkout
+    weight: 1
+    wait_ms: {min_ms: 200, max_ms: 800}
+    steps:
+      - request:
+          name: 登录(下单)
+          method: POST
+          path: /api/login
+          body: '{"user":"u-{{vu.id}}"}'
+          expect: {status: 200}
+          extract:
+            token: {json: "data.token", required: true}
+      - request:
+          name: 商品列表(下单)
+          method: GET
+          path: /api/products
+          headers:
+            Authorization: "Bearer {{token}}"
+          expect: {status: 200}
+          extract:
+            first_id: {json: "items.0.id", required: true}
+      - transaction:
+          name: 下单事务
+          steps:
+            - request:
+                name: 加入购物车
+                method: POST
+                path: /api/cart
+                headers:
+                  Authorization: "Bearer {{token}}"
+                body: '{"sku":"{{first_id}}","email":"{{email}}"}'
+                expect: {status: [200, 201]}
+            - request:
+                name: 提交订单
+                method: POST
+                path: /api/orders
+                headers:
+                  Authorization: "Bearer {{token}}"
+                body: '{"email":"{{email}}"}'
+                expect: {status: 201}

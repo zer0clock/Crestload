@@ -1,0 +1,49 @@
+GO ?= go
+VERSION ?= dev
+LDFLAGS := -s -w -X gostress/internal/version.Version=$(VERSION)
+OUT := dist
+
+.PHONY: all build test race vet fmt check cross clean examples serve
+
+all: build
+
+build:
+	mkdir -p $(OUT)
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress ./cmd/gostress
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/mockapi ./examples/mockapi
+
+test:
+	$(GO) test -count=1 ./...
+
+race:
+	CGO_ENABLED=1 $(GO) test -race -count=1 ./...
+
+vet:
+	$(GO) vet ./...
+
+fmt:
+	gofmt -w cmd internal examples
+
+check:
+	@test -z "$$(gofmt -l cmd internal examples)" || (echo "gofmt failed"; gofmt -l cmd internal examples; exit 1)
+	$(GO) vet ./...
+	$(GO) test -count=1 ./...
+	$(GO) build ./...
+	mkdir -p $(OUT)
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -o $(OUT)/gostress-linux-amd64 ./cmd/gostress
+
+cross:
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-amd64 ./cmd/gostress
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-arm64 ./cmd/gostress
+	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-amd64 ./cmd/gostress
+	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-arm64 ./cmd/gostress
+
+examples:
+	mkdir -p $(OUT)
+	$(GO) build -o $(OUT)/mockapi ./examples/mockapi
+
+serve: build
+	$(OUT)/gostress serve
+
+clean:
+	rm -rf $(OUT) data coverage.out coverage.html

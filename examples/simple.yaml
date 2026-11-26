@@ -1,0 +1,16 @@
+version: 1
+name: simple
+description: Minimal health-check load test.
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 5000
+flows:
+  - name: health
+    weight: 1
+    wait_ms: {min_ms: 100, max_ms: 300}
+    steps:
+      - request:
+          name: GET /health
+          method: GET
+          path: /health
+          expect: {status: 200}

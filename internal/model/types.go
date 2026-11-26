@@ -1,0 +1,349 @@
+// Package model contains the shared types exchanged between the load engine,
+// metrics collector, persistence layer, HTTP API and the embedded web UI.
+package model
+
+import "time"
+
+// RunStatus is the lifecycle state of a load test run.
+type RunStatus string
+
+const (
+	RunStatusStarting    RunStatus = "starting"
+	RunStatusRunning     RunStatus = "running"
+	RunStatusStopping    RunStatus = "stopping"
+	RunStatusCompleted   RunStatus = "completed"
+	RunStatusAborted     RunStatus = "aborted"
+	RunStatusFailed      RunStatus = "failed"
+	RunStatusInterrupted RunStatus = "interrupted"
+)
+
+// Active reports whether the run still occupies the single active-run slot.
+func (s RunStatus) Active() bool {
+	return s == RunStatusStarting || s == RunStatusRunning || s == RunStatusStopping
+}
+
+// Terminal reports whether no more metrics will be produced.
+func (s RunStatus) Terminal() bool {
+	switch s {
+	case RunStatusCompleted, RunStatusAborted, RunStatusFailed, RunStatusInterrupted:
+		return true
+	}
+	return false
+}
+
+// Outcome classifies a request or transaction result.
+type Outcome string
+
+const (
+	OutcomeSuccess        Outcome = "success"
+	OutcomeTargetError    Outcome = "target_error"
+	OutcomeGeneratorError Outcome = "generator_error"
+)
+
+// ScriptType identifies the scenario dialect.
+type ScriptType string
+
+const (
+	ScriptTypeYAML     ScriptType = "yaml"
+	ScriptTypeStarlark ScriptType = "starlark"
+)
+
+// Script is a stored scenario (source plus metadata).
+type Script struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Type      ScriptType `json:"type"`
+	Content   string     `json:"content"`
+	Hash      string     `json:"hash"`
+	Size      int        `json:"size"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// ScriptMeta is a Script without its source, used by list endpoints.
+type ScriptMeta struct {
+	ID        string     `json:"id"`
+	Name      string     `json:"name"`
+	Type      ScriptType `json:"type"`
+	Hash      string     `json:"hash"`
+	Size      int        `json:"size"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// Meta returns the script without content.
+func (s Script) Meta() ScriptMeta {
+	return ScriptMeta{ID: s.ID, Name: s.Name, Type: s.Type, Hash: s.Hash, Size: s.Size, CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt}
+}
+
+// ScriptInfo is the immutable script identity captured at run start.
+type ScriptInfo struct {
+	ID   string     `json:"id"`
+	Name string     `json:"name"`
+	Type ScriptType `json:"type"`
+	Hash string     `json:"hash"`
+}
+
+// WaitMS is a uniform think-time range in milliseconds.
+type WaitMS struct {
+	MinMS int `json:"min_ms"`
+	MaxMS int `json:"max_ms"`
+}
+
+// HTTPOptions configures the HTTP driver for a run.
+type HTTPOptions struct {
+	TimeoutMS             int               `json:"timeout_ms"`
+	ConnectTimeoutMS      int               `json:"connect_timeout_ms"`
+	MaxConnsPerHost       int               `json:"max_conns_per_host"`
+	FollowRedirects       bool              `json:"follow_redirects"`
+	HTTP2                 bool              `json:"http2"`
+	TLSInsecureSkipVerify bool              `json:"tls_insecure_skip_verify"`
+	Headers               map[string]string `json:"headers,omitempty"`
+}
+
+// HealthThresholds overrides generator health limits. Zero values mean "use default".
+type HealthThresholds struct {
+	CPUWarn          float64 `json:"cpu_warn,omitempty"`
+	CPUCrit          float64 `json:"cpu_crit,omitempty"`
+	GCCPUWarn        float64 `json:"gc_cpu_warn,omitempty"`
+	GCCPUCrit        float64 `json:"gc_cpu_crit,omitempty"`
+	SchedP99WarnMS   float64 `json:"sched_p99_warn_ms,omitempty"`
+	SchedP99CritMS   float64 `json:"sched_p99_crit_ms,omitempty"`
+	GeneratorErrWarn float64 `json:"generator_err_warn,omitempty"`
+	GeneratorErrCrit float64 `json:"generator_err_crit,omitempty"`
+}
+
+// RunConfig is the user supplied configuration for one load test.
+type RunConfig struct {
+	ScriptID        string            `json:"script_id,omitempty"`
+	Name            string            `json:"name,omitempty"`
+	BaseURL         string            `json:"base_url,omitempty"`
+	Users           int               `json:"users"`
+	SpawnRate       float64           `json:"spawn_rate"`
+	DurationSeconds int               `json:"duration_seconds"`
+	ThinkTime       *WaitMS           `json:"think_time_ms,omitempty"`
+	HTTP            HTTPOptions       `json:"http"`
+	Variables       map[string]string `json:"variables,omitempty"`
+	Seed            int64             `json:"seed,omitempty"`
+	Health          *HealthThresholds `json:"health,omitempty"`
+}
+
+// UsersSnapshot is the VU population state.
+type UsersSnapshot struct {
+	Target  int `json:"target"`
+	Spawned int `json:"spawned"`
+	Active  int `json:"active"`
+	Stopped int `json:"stopped"`
+}
+
+// Quantiles is a latency distribution summary in milliseconds.
+type Quantiles struct {
+	P50MS float64 `json:"p50_ms"`
+	P90MS float64 `json:"p90_ms"`
+	P95MS float64 `json:"p95_ms"`
+	P99MS float64 `json:"p99_ms"`
+	MaxMS float64 `json:"max_ms"`
+	AvgMS float64 `json:"avg_ms"`
+	Count int64   `json:"count"`
+}
+
+// Rate is a throughput summary used for both QPS and TPS.
+type Rate struct {
+	Current         float64 `json:"current"`
+	Avg             float64 `json:"avg"`
+	SuccessCurrent  float64 `json:"success_current"`
+	SuccessAvg      float64 `json:"success_avg"`
+	Total           int64   `json:"total"`
+	Success         int64   `json:"success"`
+	TargetErrors    int64   `json:"target_errors"`
+	GeneratorErrors int64   `json:"generator_errors"`
+	FailureRate     float64 `json:"failure_rate"`
+}
+
+// RequestStats is per request-name statistics.
+type RequestStats struct {
+	Name            string  `json:"name"`
+	Total           int64   `json:"total"`
+	Success         int64   `json:"success"`
+	TargetErrors    int64   `json:"target_errors"`
+	GeneratorErrors int64   `json:"generator_errors"`
+	QPS             float64 `json:"qps"`
+	QPSSuccess      float64 `json:"qps_success"`
+	BytesIn         int64   `json:"bytes_in"`
+	BytesOut        int64   `json:"bytes_out"`
+	Quantiles
+}
+
+// TransactionStats is per transaction-name statistics.
+type TransactionStats struct {
+	Name            string  `json:"name"`
+	Total           int64   `json:"total"`
+	Success         int64   `json:"success"`
+	TargetErrors    int64   `json:"target_errors"`
+	GeneratorErrors int64   `json:"generator_errors"`
+	TPS             float64 `json:"tps"`
+	TPSSuccess      float64 `json:"tps_success"`
+	Quantiles
+}
+
+// LatencySnapshot groups request and transaction latency.
+type LatencySnapshot struct {
+	Request     Quantiles `json:"request"`
+	Transaction Quantiles `json:"transaction"`
+}
+
+// HealthState is the generator health classification.
+type HealthState string
+
+const (
+	HealthOK       HealthState = "ok"
+	HealthWarn     HealthState = "warn"
+	HealthCritical HealthState = "critical"
+)
+
+// HealthEvent records a generator health state transition or warning.
+type HealthEvent struct {
+	At      time.Time          `json:"at"`
+	State   HealthState        `json:"state"`
+	Reason  string             `json:"reason"`
+	Metrics map[string]float64 `json:"metrics,omitempty"`
+}
+
+// GeneratorSnapshot is the load-generator health state shown in the UI.
+type GeneratorSnapshot struct {
+	State      HealthState   `json:"state"`
+	CPU        float64       `json:"cpu"`
+	GCCPU      float64       `json:"gc_cpu"`
+	SchedP99MS float64       `json:"sched_p99_ms"`
+	Goroutines int64         `json:"goroutines"`
+	HeapMB     float64       `json:"heap_mb"`
+	RSSMB      float64       `json:"rss_mb"`
+	Events     []HealthEvent `json:"events,omitempty"`
+}
+
+// SeriesPoint is one second of aggregated time-series data.
+type SeriesPoint struct {
+	T                int     `json:"t"`
+	QPS              float64 `json:"qps"`
+	QPSuccess        float64 `json:"qps_success"`
+	TPS              float64 `json:"tps"`
+	TPSSuccess       float64 `json:"tps_success"`
+	TargetErrors     int64   `json:"target_errors"`
+	GeneratorErrors  int64   `json:"generator_errors"`
+	P95RequestMS     float64 `json:"p95_request_ms"`
+	P95TransactionMS float64 `json:"p95_transaction_ms"`
+	Users            int     `json:"users"`
+	CPU              float64 `json:"cpu"`
+	GCCPU            float64 `json:"gc_cpu"`
+	SchedP99MS       float64 `json:"sched_p99_ms"`
+}
+
+// ErrorStat aggregates one class of error.
+type ErrorStat struct {
+	Class     string    `json:"class"`
+	Side      string    `json:"side"`
+	Message   string    `json:"message"`
+	Count     int64     `json:"count"`
+	Sample    string    `json:"sample,omitempty"`
+	FirstSeen time.Time `json:"first_seen"`
+	LastSeen  time.Time `json:"last_seen"`
+}
+
+// PreflightWarning is a startup advisory that does not block the run.
+type PreflightWarning struct {
+	Level   string `json:"level"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// Quality describes how trustworthy the run result is.
+type Quality struct {
+	GeneratorLimited bool        `json:"generator_limited"`
+	HealthState      HealthState `json:"health_state"`
+	Notes            []string    `json:"notes"`
+}
+
+// Snapshot is the live/final view of a run.
+type Snapshot struct {
+	RunID          string             `json:"run_id"`
+	Name           string             `json:"name,omitempty"`
+	Status         RunStatus          `json:"status"`
+	StartedAt      time.Time          `json:"started_at"`
+	FinishedAt     *time.Time         `json:"finished_at,omitempty"`
+	ElapsedSeconds float64            `json:"elapsed_seconds"`
+	Config         RunConfig          `json:"config"`
+	Script         ScriptInfo         `json:"script"`
+	Users          UsersSnapshot      `json:"users"`
+	QPS            Rate               `json:"qps"`
+	TPS            Rate               `json:"tps"`
+	Latency        LatencySnapshot    `json:"latency"`
+	Requests       []RequestStats     `json:"requests"`
+	Transactions   []TransactionStats `json:"transactions"`
+	Errors         []ErrorStat        `json:"errors"`
+	Generator      GeneratorSnapshot  `json:"generator"`
+	Quality        Quality            `json:"quality"`
+	Preflight      []PreflightWarning `json:"preflight,omitempty"`
+	Series         []SeriesPoint      `json:"series,omitempty"`
+}
+
+// RunSummary is a compact run record for history lists.
+type RunSummary struct {
+	RunID            string      `json:"run_id"`
+	Name             string      `json:"name,omitempty"`
+	Status           RunStatus   `json:"status"`
+	StartedAt        time.Time   `json:"started_at"`
+	FinishedAt       *time.Time  `json:"finished_at,omitempty"`
+	DurationSeconds  float64     `json:"duration_seconds"`
+	Users            int         `json:"users"`
+	QPS              float64     `json:"qps"`
+	TPS              float64     `json:"tps"`
+	FailureRate      float64     `json:"failure_rate"`
+	GeneratorLimited bool        `json:"generator_limited"`
+	HealthState      HealthState `json:"health_state"`
+	ScriptName       string      `json:"script_name"`
+	ScriptType       ScriptType  `json:"script_type"`
+}
+
+// Environment captures the generator host for reproducibility.
+type Environment struct {
+	Hostname        string            `json:"hostname"`
+	OS              string            `json:"os"`
+	Arch            string            `json:"arch"`
+	CPUs            int               `json:"cpus"`
+	GoVersion       string            `json:"go_version"`
+	GostressVersion string            `json:"gostress_version"`
+	StartedAt       time.Time         `json:"started_at"`
+	Limits          map[string]string `json:"limits,omitempty"`
+}
+
+// Report is the persisted, self-contained result document.
+type Report struct {
+	SchemaVersion int         `json:"schema_version"`
+	Environment   Environment `json:"environment"`
+	ScriptContent string      `json:"script_content,omitempty"`
+	Snapshot
+}
+
+// ValidationError is one structured scenario validation problem.
+type ValidationError struct {
+	Line    int    `json:"line,omitempty"`
+	Column  int    `json:"column,omitempty"`
+	Message string `json:"message"`
+}
+
+// ValidationSummary gives a quick structural overview of a scenario.
+type ValidationSummary struct {
+	Flows        int `json:"flows"`
+	Tasks        int `json:"tasks"`
+	Requests     int `json:"requests"`
+	Transactions int `json:"transactions"`
+}
+
+// ValidationResult is returned by POST /api/v1/scripts/validate.
+type ValidationResult struct {
+	Valid    bool              `json:"valid"`
+	Type     ScriptType        `json:"type"`
+	Errors   []ValidationError `json:"errors"`
+	Warnings []string          `json:"warnings"`
+	Summary  ValidationSummary `json:"summary"`
+}

@@ -1,0 +1,27 @@
+# build output
+/dist/
+/bin/
+*.exe
+*.test
+coverage
+coverage.out
+coverage.html
+
+# runtime data
+/data/
+/data-test/
+*.out
+*.err
+*.log
+
+# local toolchain hints
+.toolchain/
+
+# editor / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# unrelated skill checkout present in the workspace
+/project-harness/
