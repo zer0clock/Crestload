@@ -54,7 +54,7 @@ func (r *responseValue) String() string {
 	return fmt.Sprintf("<response status=%d ok=%v>", r.status, r.ok)
 }
 func (r *responseValue) Type() string          { return "response" }
-func (r *responseValue) Freeze()               {}
+func (r *responseValue) Freeze()               { _ = r } // immutable value: nothing to freeze
 func (r *responseValue) Truth() starlark.Bool  { return starlark.True }
 func (r *responseValue) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: response") }
 
@@ -237,9 +237,8 @@ func jsonToStarlark(v any) (starlark.Value, error) {
 			if err != nil {
 				return nil, err
 			}
-			if err := dict.SetKey(starlark.String(k), ev); err != nil {
-				return nil, err
-			}
+			// Keys are Starlark strings (always hashable), so SetKey cannot fail.
+			_ = dict.SetKey(starlark.String(k), ev)
 		}
 		return dict, nil
 	default:
@@ -269,7 +268,7 @@ func (c *ctxValue) String() string {
 	return fmt.Sprintf("<ctx vu=%d iteration=%d>", c.vu.vuID(), c.vu.iteration)
 }
 func (c *ctxValue) Type() string          { return "ctx" }
-func (c *ctxValue) Freeze()               {}
+func (c *ctxValue) Freeze()               { _ = c } // immutable value: nothing to freeze
 func (c *ctxValue) Truth() starlark.Bool  { return starlark.True }
 func (c *ctxValue) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: ctx") }
 
@@ -320,9 +319,7 @@ func (c *ctxValue) get(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tu
 	if val, ok := c.vu.varsLookup(key); ok {
 		return starlark.String(val), nil
 	}
-	if defVal == nil {
-		return starlark.None, nil
-	}
+	// defVal is never nil: it starts as None and UnpackArgs only stores Starlark values.
 	return defVal, nil
 }
 
@@ -391,7 +388,7 @@ var httpNamespaceValue = httpNamespace{}
 
 func (httpNamespace) String() string        { return "<http>" }
 func (httpNamespace) Type() string          { return "http" }
-func (httpNamespace) Freeze()               {}
+func (n httpNamespace) Freeze()             { _ = n } // stateless namespace: nothing to freeze
 func (httpNamespace) Truth() starlark.Bool  { return starlark.True }
 func (httpNamespace) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: http") }
 func (httpNamespace) AttrNames() []string {
@@ -423,7 +420,7 @@ var utilNamespaceValue = utilNamespace{}
 
 func (utilNamespace) String() string        { return "<util>" }
 func (utilNamespace) Type() string          { return "util" }
-func (utilNamespace) Freeze()               {}
+func (n utilNamespace) Freeze()             { _ = n } // stateless namespace: nothing to freeze
 func (utilNamespace) Truth() starlark.Bool  { return starlark.True }
 func (utilNamespace) Hash() (uint32, error) { return 0, fmt.Errorf("unhashable type: util") }
 

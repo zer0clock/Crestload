@@ -105,10 +105,6 @@ export function parseKeyValueLines(text) {
     const key = line.slice(0, eq).trim();
     let value = line.slice(eq + 1).trim();
     if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) value = value.slice(1, -1);
-    if (!key) {
-      errors.push('第 ' + (index + 1) + ' 行的 key 不能为空');
-      return;
-    }
     values[key] = value;
   });
   return { values, errors };

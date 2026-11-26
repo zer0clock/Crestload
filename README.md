@@ -149,6 +149,12 @@ docs/                 场景/脚本/指标/API/运维/基准文档
 ```
 
 本机无 gcc 时 -race 不可用；仓库外可用便携 w64devkit（见 [docs/operations.md](docs/operations.md)）。
+Agent 开发入口见 [AGENTS.md](AGENTS.md) 与 [ARCHITECTURE.md](ARCHITECTURE.md)；知识库索引见
+[docs/README.md](docs/README.md)。
+
+~~~powershell
+node scripts/harness/check-all.mjs   # 分层/文件大小/日志/文档/Go 100%/前端测试门禁
+~~~
 
 ## 已知限制
 

@@ -1,0 +1,47 @@
+# 前端架构
+
+## 约束
+
+- 零构建：原生 HTML/CSS/ES modules，go:embed 进单二进制；无 CDN、无外部字体、无运行时构建。
+- 图表：ECharts 6.1.0 本地 vendor（web/static/vendor/echarts）；JS 只使用 window.echarts。
+- 目标浏览器：现代 Chrome/Edge/Firefox/Safari。
+
+## 文件
+
+- index.html：shell、sidebar、topbar、主题初始化、ECharts 加载。
+- app.css：设计令牌、深/浅主题、布局、组件、响应式。
+- js/app.js：router、shell 状态、主题、活动运行轮询、连接探测。
+- js/router.js：hash 路由；js/pages/* 页面模块。
+- js/api.js：REST 封装；js/live.js：RunLive/HostLive SSE + 轮询降级 + 回填。
+- js/chart.js：ECharts 封装（LineChart/GaugeChart/ChartGroup，ResizeObserver，dispose）。
+- js/chart-data.js：SystemPoint -> 图表数据、断线回填合并。
+- js/format.js：数值/字节/时间格式化；js/dom.js：转义与 DOM 工具。
+
+## 路由与数据流
+
+| 路由 | 数据 |
+|---|---|
+| #/ | GET /host?window=60 每 3s；脚本/运行列表 |
+| #/scripts | /scripts CRUD、/scripts/validate |
+| #/runs/{id} | GET /runs/{id}?series=600；SSE snapshot + point；停止/中止 |
+| #/host | GET /host?window=900；SSE /host/stream；1m/5m/15m |
+| #/history | /runs 分页/筛选 |
+| #/report/{id} | /runs/{id}/report；旧报告无 system 显示提示 |
+
+## 实时图表规则
+
+- 运行页 point 每秒 append；断线指数退避，重连后 GET series 回填；EventSource 不可用时 2s 轮询。
+- 图表数据上限 900 点，按 t 去重排序；页面隐藏暂停重绘。
+- 主题切换 dispose + 重建 ECharts；页面卸载时 destroy。
+
+## 测试与覆盖率
+
+- Node 单元测试在 web/test/，jsdom + c8；运行：
+  ~~~powershell
+  pnpm install --frozen-lockfile
+  node web/test/check-coverage.mjs
+  ~~~
+- 门禁：20 个 web/static/js 文件 lines/branches/functions/statements 全部 100%，
+  例外为空；结果同时由 node scripts/harness/check-all.mjs 的 ui 检查执行。
+- 浏览器 E2E 验证：首页 2 图、运行页 9 图、压测机页 10 图、报告页 9 图，canvas 非空、
+  无 console error、1024/390 无横向溢出。

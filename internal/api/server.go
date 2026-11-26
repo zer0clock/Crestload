@@ -17,7 +17,6 @@ import (
 
 	"gostress/internal/control"
 	"gostress/internal/model"
-	"gostress/internal/store"
 	"gostress/internal/version"
 	"gostress/web"
 )
@@ -64,8 +63,8 @@ type SystemInfo struct {
 
 // Options wires the server.
 type Options struct {
-	Manager        *control.Manager
-	Store          *store.Store
+	Manager        RunManager
+	Store          ScriptStore
 	Validate       ScriptValidator
 	Compile        Compiler
 	System         func() SystemInfo
@@ -73,15 +72,19 @@ type Options struct {
 	Host           HostMonitor
 	Logger         *slog.Logger
 	MaxScriptBytes int64
+	// WebFS overrides the embedded web assets; nil means web.Static. It exists
+	// so tests can exercise embedded-asset failure handling.
+	WebFS fs.FS
 }
 
 // Server implements http.Handler.
 type Server struct {
-	opts  Options
-	mux   *http.ServeMux
-	files http.Handler
-	index []byte
-	log   *slog.Logger
+	opts   Options
+	mux    *http.ServeMux
+	files  http.Handler
+	static fs.FS
+	index  []byte
+	log    *slog.Logger
 }
 
 // New creates the API server.
@@ -95,7 +98,11 @@ func New(opts Options) (*Server, error) {
 	if opts.MaxScriptBytes <= 0 {
 		opts.MaxScriptBytes = 2 << 20
 	}
-	sub, err := fs.Sub(web.Static, "static")
+	root := fs.FS(web.Static)
+	if opts.WebFS != nil {
+		root = opts.WebFS
+	}
+	sub, err := fs.Sub(root, "static")
 	if err != nil {
 		return nil, fmt.Errorf("api: embedded web assets: %w", err)
 	}
@@ -104,11 +111,12 @@ func New(opts Options) (*Server, error) {
 		return nil, fmt.Errorf("api: embedded index.html: %w", err)
 	}
 	s := &Server{
-		opts:  opts,
-		mux:   http.NewServeMux(),
-		files: http.FileServer(http.FS(sub)),
-		index: index,
-		log:   opts.Logger,
+		opts:   opts,
+		mux:    http.NewServeMux(),
+		files:  http.FileServer(http.FS(sub)),
+		static: sub,
+		index:  index,
+		log:    opts.Logger,
 	}
 	s.routes()
 	return s, nil
@@ -182,11 +190,7 @@ func (s *Server) serveStatic(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) filesOpen(name string) (fs.File, error) {
-	sub, err := fs.Sub(web.Static, "static")
-	if err != nil {
-		return nil, err
-	}
-	return sub.Open(name)
+	return s.static.Open(name)
 }
 
 func (s *Server) serveIndex(w http.ResponseWriter) {

@@ -3,7 +3,10 @@ VERSION ?= dev
 LDFLAGS := -s -w -X gostress/internal/version.Version=$(VERSION)
 OUT := dist
 
-.PHONY: all build test race vet fmt check cross clean examples serve
+.PHONY: all build test race vet fmt check cross clean examples serve harness coverage
+
+NODE ?= node
+HARNESS ?= node scripts/harness/check-all.mjs
 
 all: build
 
@@ -23,6 +26,12 @@ vet:
 
 fmt:
 	gofmt -w cmd internal examples
+
+harness:
+	$(HARNESS)
+
+coverage:
+	$(GO) test -count=1 -coverprofile=coverage.out ./...
 
 check:
 	@test -z "$$(gofmt -l cmd internal examples)" || (echo "gofmt failed"; gofmt -l cmd internal examples; exit 1)

@@ -228,19 +228,17 @@ export function reportPage(container, ctx) {
       <article class="kpi-card ${tone ? 'kpi-tone-' + tone : ''}">
         <div class="kpi-label"><span>${label}</span></div>
         <div class="kpi-value"><span>${value}</span>${unit ? html`<span class="kpi-unit">${unit}</span>` : ''}</div>
-        <div class="kpi-sub">${sub || ''}</div>
+        <div class="kpi-sub">${sub}</div>
       </article>`;
   }
 
   function createCharts(data, baseMs) {
-    if (charts) charts.destroy();
     charts = new ChartGroup();
     const target = Number((data.config || {}).users) || 0;
     const bizRows = withTargetUsers(runBusinessRows(data.series, baseMs), target);
     const sysRows = runSystemRows(data.series, baseMs);
     for (const descriptor of RUN_BUSINESS_CHARTS) {
       const hostEl = qs('[data-chart="biz-' + descriptor.id + '"]', container);
-      if (!hostEl) continue;
       const chart = new LineChart(hostEl, {
         unit: descriptor.unit,
         xMode: 'clock',
@@ -248,7 +246,6 @@ export function reportPage(container, ctx) {
         series: descriptor.series,
         legendEl: qs('[data-legend="biz-' + descriptor.id + '"]', container),
         maxPoints: 900,
-        yMax: descriptor.unit === 'pct' ? 100 : undefined,
         ariaLabel: descriptor.title,
       });
       chart.setRows(bizRows);
@@ -274,7 +271,7 @@ export function reportPage(container, ctx) {
     const system = data.generator && data.generator.system ? data.generator.system : null;
     if (gaugeHost) {
       const point = lastSystemPoint(data);
-      const used = system && system.data_disk ? Number(system.data_disk.used_percent) * 100 : point ? Number(point.data_disk_used_percent) * 100 : null;
+      const used = system && system.data_disk ? Number(system.data_disk.used_percent) * 100 : Number(point.data_disk_used_percent) * 100;
       const gauge = new GaugeChart(gaugeHost, { warnAt: 90, dangerAt: 95, value: Number.isFinite(used) ? used : null });
       charts.add(gauge);
     }
@@ -313,7 +310,6 @@ export function reportPage(container, ctx) {
 
   function updateBanners(data) {
     const node = qs('#report-banners', container);
-    if (!node) return;
     const banners = [];
     const quality = data.quality || {};
     if (quality.generator_limited) {
@@ -345,8 +341,7 @@ export function reportPage(container, ctx) {
       errors: Array.isArray(data.errors) ? data.errors.length : 0,
     };
     for (const [key, value] of Object.entries(counts)) {
-      const node = qs('#report-tab-count-' + key, container);
-      if (node) node.textContent = fmtInt(value);
+      qs('#report-tab-count-' + key, container).textContent = fmtInt(value);
     }
     renderActiveTab(data);
   }
@@ -364,7 +359,6 @@ export function reportPage(container, ctx) {
 
   function bindTabs() {
     const tabNode = qs('#report-tabs', container);
-    if (!tabNode) return;
     tabNode.addEventListener('click', (event) => {
       const button = event.target instanceof Element ? event.target.closest('[data-tab]') : null;
       if (!button) return;

@@ -683,7 +683,7 @@ export class ChartGroup {
 }
 
 function hexWithAlpha(hex, alpha) {
-  const value = String(hex || '').trim();
+  const value = String(hex).trim();
   if (!/^#[0-9a-fA-F]{6}$/.test(value)) return value;
   const r = parseInt(value.slice(1, 3), 16);
   const g = parseInt(value.slice(3, 5), 16);

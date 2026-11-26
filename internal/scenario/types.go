@@ -44,7 +44,8 @@ type Wait struct {
 	Max time.Duration
 }
 
-// Step is one node in a flow.
+// Step is one node in a flow. The unexported marker method seals the
+// interface; the implementations are explicit no-ops.
 type Step interface {
 	step()
 }
@@ -64,7 +65,7 @@ type RequestStep struct {
 	Line            int
 }
 
-func (*RequestStep) step() {}
+func (s *RequestStep) step() { _ = s }
 
 // TransactionStep is an explicit business transaction boundary.
 type TransactionStep struct {
@@ -74,7 +75,7 @@ type TransactionStep struct {
 	Line            int
 }
 
-func (*TransactionStep) step() {}
+func (s *TransactionStep) step() { _ = s }
 
 // SleepStep sleeps inside a flow (or transaction).
 type SleepStep struct {
@@ -83,7 +84,7 @@ type SleepStep struct {
 	Line int
 }
 
-func (*SleepStep) step() {}
+func (s *SleepStep) step() { _ = s }
 
 // SetStep assigns a VU variable.
 type SetStep struct {
@@ -92,7 +93,7 @@ type SetStep struct {
 	Line  int
 }
 
-func (*SetStep) step() {}
+func (s *SetStep) step() { _ = s }
 
 // ExtractKind identifies an extraction source.
 type ExtractKind string

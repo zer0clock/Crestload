@@ -90,7 +90,9 @@ func (x *yamlExecutor) Iterate(ctx context.Context) error {
 	return err
 }
 
-func (x *yamlExecutor) Stop(context.Context) {}
+// Stop is a no-op: a YAML executor owns no resources; the engine closes the
+// shared HTTP client.
+func (x *yamlExecutor) Stop(context.Context) { _ = x }
 
 func (x *yamlExecutor) pickFlow() *scenario.Flow {
 	n := x.rnd.Intn(x.totalWeight)

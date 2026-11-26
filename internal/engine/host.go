@@ -402,10 +402,8 @@ func (h *vuHost) saveCookies(resp *http.Response) {
 		return
 	}
 	host := resp.Request.URL.Hostname()
+	// http.Response.Cookies only yields cookies with a valid (non-empty) name.
 	for _, cookie := range resp.Cookies() {
-		if cookie.Name == "" {
-			continue
-		}
 		jar := h.cookies[host]
 		if jar == nil {
 			jar = map[string]string{}

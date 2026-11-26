@@ -1,0 +1,15 @@
+{
+  "name": "gostress-web-tests",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Node unit tests for the zero-build gostress web UI (web/static/js).",
+  "scripts": {
+    "test:web": "node --test --test-force-exit \"web/test/**/*.test.js\"",
+    "test:web:coverage": "node web/test/check-coverage.mjs"
+  },
+  "devDependencies": {
+    "c8": "^12.0.0",
+    "jsdom": "^27.0.0"
+  }
+}

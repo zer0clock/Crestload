@@ -289,7 +289,7 @@ export function homePage(container, ctx) {
         </header>
         <div class="host-unavailable">
           <p class="state-title">压测机监控暂不可用</p>
-          <p class="state-detail">${error ? escapeHTML(error.message || '请求失败') : '等待首个采样点…'}</p>
+          <p class="state-detail">${error ? escapeHTML(error.message) : '等待首个采样点…'}</p>
           <p class="help">后端 host API 就绪后会自动恢复。</p>
         </div>`;
     }
@@ -349,15 +349,10 @@ export function homePage(container, ctx) {
   }
 
   function mountHostCharts(host, error) {
-    if (hostCharts) {
-      hostCharts.destroy();
-      hostCharts = null;
-    }
     hostReady = false;
     if (!host || error) return;
     const cpuHost = qs('#home-cpu-chart', container);
     const memHost = qs('#home-mem-chart', container);
-    if (!cpuHost || !memHost) return;
     hostCharts = new ChartGroup();
     hostCharts.add(new LineChart(cpuHost, {
       unit: 'pct',
@@ -386,7 +381,6 @@ export function homePage(container, ctx) {
   }
 
   function startHostPolling() {
-    if (hostTimer) clearInterval(hostTimer);
     hostTimer = setInterval(pollHost, HOST_POLL_MS);
   }
 
@@ -428,17 +422,15 @@ export function homePage(container, ctx) {
     if (memValue) memValue.textContent = fmtPctShort(current.memory && current.memory.used_percent);
     if (healthNode) healthNode.innerHTML = String(healthPill(current.health));
     if (sampledNode) sampledNode.textContent = fmtRelative(current.sampled_at);
-    if (hostCharts) {
-      const rows = hostRows(host.series);
-      hostCharts.charts[0].setRows(rows);
-      hostCharts.charts[1].setRows(rows);
-    }
+    const rows = hostRows(host.series);
+    hostCharts.charts[0].setRows(rows);
+    hostCharts.charts[1].setRows(rows);
     const hostId = qs('.host-id-name', container);
     if (hostId) hostId.textContent = fmtText(environment.hostname, '本机');
   }
 
   function renderRecentRuns(runs) {
-    const rows = Array.isArray(runs) ? runs : [];
+    const rows = runs;
     if (rows.length === 0) {
       return html`
         <div class="state-box state-empty">
@@ -498,7 +490,6 @@ export function homePage(container, ctx) {
   }
 
   function renderScriptOptions(select, list, selectedId) {
-    if (!select) return;
     select.innerHTML = String(
       html`${list.length === 0
         ? html`<option value="">（暂无脚本，请先创建）</option>`
@@ -544,7 +535,7 @@ export function homePage(container, ctx) {
       const el = qs(selector, container);
       if (!el) return;
       if (el.type === 'checkbox') el.checked = Boolean(value);
-      else el.value = value === null || value === undefined ? '' : String(value);
+      else el.value = String(value);
     };
     set('#f-name', values.name);
     set('#f-script', values.scriptId);
@@ -570,7 +561,6 @@ export function homePage(container, ctx) {
 
   function bindForm(scriptList) {
     const form = qs('#run-form', container);
-    if (!form) return;
     const thinkToggle = qs('#f-think-enabled', container);
     const thinkGrid = qs('#think-grid', container);
     const errorsBox = qs('#form-errors', container);
@@ -580,15 +570,12 @@ export function homePage(container, ctx) {
 
     const updateScriptHint = () => {
       const selected = scriptList.find((item) => item.id === scriptSelect.value);
-      if (scriptHint) {
-        scriptHint.textContent = selected
-          ? '已选择：' + selected.name + ' · ' + fmtScriptType(selected.type) + ' · 更新于 ' + fmtRelative(selected.updated_at)
-          : '请选择要运行的脚本；如果列表为空，请先到脚本页创建。';
-      }
+      scriptHint.textContent = selected
+        ? '已选择：' + selected.name + ' · ' + fmtScriptType(selected.type) + ' · 更新于 ' + fmtRelative(selected.updated_at)
+        : '请选择要运行的脚本；如果列表为空，请先到脚本页创建。';
     };
 
     const showFormErrors = (errors) => {
-      if (!errorsBox) return;
       if (!errors || errors.length === 0) {
         errorsBox.hidden = true;
         errorsBox.innerHTML = '';
@@ -599,7 +586,6 @@ export function homePage(container, ctx) {
     };
 
     const showConflict = async (message) => {
-      if (!conflictBox) return;
       let activeId = '';
       try {
         const active = await api.activeRun({ signal });
@@ -657,7 +643,7 @@ export function homePage(container, ctx) {
           showToast(items.length ? '脚本列表已刷新' : '暂无脚本，请先创建脚本', 'success');
         } catch (error) {
           if (error && error.name === 'AbortError') return;
-          showToast('刷新脚本失败：' + (error.message || '未知错误'), 'error');
+          showToast('刷新脚本失败：' + error.message, 'error');
         } finally {
           setBusy(refreshButton, false);
         }
@@ -687,11 +673,11 @@ export function homePage(container, ctx) {
       } catch (error) {
         if (error && error.name === 'AbortError') return;
         if (error instanceof ApiError && error.status === 409) {
-          await showConflict(error.message || '已有运行在进行中');
+          await showConflict(error.message);
           showToast('已有运行进行中', 'warn');
         } else {
-          showFormErrors(['启动失败：' + (error.message || '未知错误')]);
-          showToast('启动失败：' + (error.message || '未知错误'), 'error');
+          showFormErrors(['启动失败：' + error.message]);
+          showToast('启动失败：' + error.message, 'error');
         }
       } finally {
         setBusy(startButton, false);

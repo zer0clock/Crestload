@@ -21,6 +21,10 @@ const (
 	regDWORD         = 4
 )
 
+// readRegistryValue is a seam so tests can exercise configured and failing
+// registry reads without modifying the machine's TCP/IP configuration.
+var readRegistryValue = readRegistryDWORD
+
 // Detect returns the Windows dynamic port range and handle limits.
 //
 // The dynamic port range is read from
@@ -31,8 +35,8 @@ const (
 func Detect() Limits {
 	lim := Limits{Detail: map[string]string{}}
 
-	start, startErr := readRegistryDWORD(regPathTCPIP, regDynamicPortRangeStartPort)
-	count, countErr := readRegistryDWORD(regPathTCPIP, regDynamicPortRangeNumberOfPorts)
+	start, startErr := readRegistryValue(regPathTCPIP, regDynamicPortRangeStartPort)
+	count, countErr := readRegistryValue(regPathTCPIP, regDynamicPortRangeNumberOfPorts)
 	if startErr == nil && countErr == nil && count > 0 {
 		lim.DynamicPorts = int(count)
 		lim.Detail["dynamic_port_start"] = strconv.FormatUint(uint64(start), 10)
@@ -50,6 +54,9 @@ func Detect() Limits {
 	return lim
 }
 
+// queryRegistryValue is a seam for the raw registry value query.
+var queryRegistryValue = syscall.RegQueryValueEx
+
 // readRegistryDWORD reads a REG_DWORD value below HKEY_LOCAL_MACHINE.
 func readRegistryDWORD(subkey, name string) (uint32, error) {
 	var handle syscall.Handle
@@ -64,7 +71,7 @@ func readRegistryDWORD(subkey, name string) (uint32, error) {
 		size      uint32 = 4
 		value     uint32
 	)
-	err = syscall.RegQueryValueEx(handle, syscall.StringToUTF16Ptr(name), nil, &valueType, (*byte)(unsafe.Pointer(&value)), &size)
+	err = queryRegistryValue(handle, syscall.StringToUTF16Ptr(name), nil, &valueType, (*byte)(unsafe.Pointer(&value)), &size)
 	if err != nil {
 		return 0, err
 	}
@@ -79,6 +86,21 @@ var (
 	psapi                       = syscall.NewLazyDLL("psapi.dll")
 	procK32GetProcessMemoryInfo = kernel32.NewProc("K32GetProcessMemoryInfo")
 	procGetProcessMemoryInfo    = psapi.NewProc("GetProcessMemoryInfo")
+)
+
+// Platform call seams for RSSMB. Tests replace them to exercise the failure and
+// fallback paths that a healthy Windows host never takes.
+var (
+	getCurrentProcess = syscall.GetCurrentProcess
+
+	k32GetProcessMemoryInfo = func(handle syscall.Handle, counters *processMemoryCounters) uintptr {
+		ok, _, _ := procK32GetProcessMemoryInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(counters)), unsafe.Sizeof(*counters))
+		return ok
+	}
+	psapiGetProcessMemoryInfo = func(handle syscall.Handle, counters *processMemoryCounters) uintptr {
+		ok, _, _ := procGetProcessMemoryInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(counters)), unsafe.Sizeof(*counters))
+		return ok
+	}
 )
 
 // processMemoryCounters mirrors PROCESS_MEMORY_COUNTERS from psapi.h.
@@ -99,17 +121,15 @@ type processMemoryCounters struct {
 func RSSMB() float64 {
 	var counters processMemoryCounters
 	counters.CB = uint32(unsafe.Sizeof(counters))
-	handle, err := syscall.GetCurrentProcess()
+	handle, err := getCurrentProcess()
 	if err != nil {
 		return 0
 	}
-	ok, _, _ := procK32GetProcessMemoryInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(&counters)), unsafe.Sizeof(counters))
-	if ok == 0 {
+	if k32GetProcessMemoryInfo(handle, &counters) == 0 {
 		// K32GetProcessMemoryInfo exists since Windows 7; fall back to psapi.
-		ok, _, _ = procGetProcessMemoryInfo.Call(uintptr(handle), uintptr(unsafe.Pointer(&counters)), unsafe.Sizeof(counters))
-	}
-	if ok == 0 {
-		return 0
+		if psapiGetProcessMemoryInfo(handle, &counters) == 0 {
+			return 0
+		}
 	}
 	return float64(counters.WorkingSetSize) / (1024 * 1024)
 }

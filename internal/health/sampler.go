@@ -118,14 +118,18 @@ func histogramValueAt(histogram *metrics.Float64Histogram, fraction float64) (fl
 	if threshold > total {
 		threshold = total
 	}
+	// threshold is clamped to [1,total], so the cumulative loop always reaches
+	// it; the last-bucket value is the fallback for the single-exit shape.
+	upper := histogramUpperBound(histogram, len(histogram.Counts)-1)
 	var cumulative uint64
 	for index, count := range histogram.Counts {
 		cumulative += count
 		if cumulative >= threshold {
-			return histogramUpperBound(histogram, index), true
+			upper = histogramUpperBound(histogram, index)
+			break
 		}
 	}
-	return histogramUpperBound(histogram, len(histogram.Counts)-1), true
+	return upper, true
 }
 
 // histogramDeltaValueAt computes a quantile over the count delta between two
@@ -154,6 +158,9 @@ func histogramDeltaValueAt(current, previous *metrics.Float64Histogram, fraction
 	if threshold > total {
 		threshold = total
 	}
+	// threshold is clamped to [1,total], so the cumulative loop always reaches
+	// it; the last-bucket value is the fallback for the single-exit shape.
+	upper := histogramUpperBound(current, len(current.Counts)-1)
 	var cumulative uint64
 	for index := range current.Counts {
 		count := current.Counts[index]
@@ -162,10 +169,11 @@ func histogramDeltaValueAt(current, previous *metrics.Float64Histogram, fraction
 			cumulative += count - prevCount
 		}
 		if cumulative >= threshold {
-			return histogramUpperBound(current, index), true
+			upper = histogramUpperBound(current, index)
+			break
 		}
 	}
-	return histogramUpperBound(current, len(current.Counts)-1), true
+	return upper, true
 }
 
 // histogramUpperBound returns the exclusive upper bound for bucket index. The

@@ -30,6 +30,9 @@ var (
 	utilEnvBuiltin     = starlark.NewBuiltin("util.env", builtinUtilEnv)
 
 	transactionBuiltin = starlark.NewBuiltin("transaction", builtinTransaction)
+
+	// cryptoRandRead is crypto/rand.Read, injectable for error-path tests.
+	cryptoRandRead = rand.Read
 )
 
 func newHTTPBuiltin(name, method string) *starlark.Builtin {
@@ -362,7 +365,7 @@ func builtinUtilUUID(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tupl
 		return nil, err
 	}
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
+	if _, err := cryptoRandRead(b[:]); err != nil {
 		return nil, fmt.Errorf("%s: %w", fnName, err)
 	}
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
@@ -398,8 +401,7 @@ func builtinUtilEnv(_ *starlark.Thread, _ *starlark.Builtin, args starlark.Tuple
 	if val, ok := os.LookupEnv(name); ok {
 		return starlark.String(val), nil
 	}
-	if defVal == nil {
-		return starlark.String(""), nil
-	}
+	// defVal is initialized to the empty string and UnpackArgs can only replace
+	// it with a non-nil Starlark value, so an absent default is always a string.
 	return defVal, nil
 }

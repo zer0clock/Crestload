@@ -25,7 +25,7 @@ const CONNECTION_LABELS = {
   unknown: '连接中',
 };
 
-function updateNav(current) {
+export function updateNav(current) {
   const path = current && current.path ? current.path : '/';
   for (const link of document.querySelectorAll('#side-nav a[data-nav]')) {
     const key = link.getAttribute('data-nav');
@@ -35,7 +35,7 @@ function updateNav(current) {
   }
 }
 
-function crumbFor(current) {
+export function crumbFor(current) {
   const path = current && current.path ? current.path : '/';
   const params = (current && current.params) || {};
   if (path === '/') return '概览';
@@ -151,7 +151,7 @@ function setupGlobalErrors() {
   });
 }
 
-function setConnection(state) {
+export function setConnection(state) {
   const node = document.getElementById('conn-status');
   const text = document.getElementById('conn-text');
   if (!node || !text) return;
@@ -225,8 +225,7 @@ async function loadShellInfo() {
         .join(' · ');
       const versionNode = document.getElementById('app-version');
       if (versionNode && details) versionNode.title = details;
-      window.__gostress = window.__gostress || {};
-      window.__gostress.version = about.version || '';
+      window.__gostress.version = window.__gostress.version || about.version || '';
     }
   } catch (error) {
     /* version badge is optional */
@@ -244,7 +243,7 @@ async function loadShellInfo() {
   }
 }
 
-function main() {
+export function main() {
   if (!window.echarts) {
     showToast('ECharts 图表库加载失败，趋势图不可用', 'error');
   }
@@ -277,4 +276,6 @@ function main() {
   window.__gostress.ready = true;
 }
 
-main();
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__gostressTestMode) {
+  main();
+}

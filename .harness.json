@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "project": "gostress",
+  "entry": "AGENTS.md",
+  "architecture": "ARCHITECTURE.md",
+  "requiredDocs": [
+    "AGENTS.md",
+    "ARCHITECTURE.md",
+    "docs/README.md",
+    "docs/design-docs/index.md",
+    "docs/design-docs/core-beliefs.md",
+    "docs/exec-plans/active/README.md",
+    "docs/exec-plans/completed/README.md",
+    "docs/exec-plans/tech-debt-tracker.md",
+    "docs/product-specs/index.md",
+    "docs/references/README.md",
+    "docs/enforcement/index.md",
+    "docs/DESIGN.md",
+    "docs/FRONTEND.md",
+    "docs/PLANS.md",
+    "docs/PRODUCT_SENSE.md",
+    "docs/QUALITY_SCORE.md",
+    "docs/RELIABILITY.md",
+    "docs/SECURITY.md"
+  ],
+  "layers": {
+    "foundation": [
+      "internal/model",
+      "internal/exec",
+      "internal/platform",
+      "internal/version"
+    ],
+    "execution": [
+      "internal/scenario",
+      "internal/script",
+      "internal/runtime",
+      "internal/engine"
+    ],
+    "telemetry": [
+      "internal/metrics",
+      "internal/health",
+      "internal/hostmon"
+    ],
+    "persistence": [
+      "internal/store"
+    ],
+    "orchestration": [
+      "internal/control"
+    ],
+    "interface": [
+      "internal/api",
+      "web",
+      "cmd/gostress"
+    ],
+    "fixture": [
+      "examples/mockapi"
+    ]
+  },
+  "packageRules": {
+    "gostress/internal/model": [],
+    "gostress/internal/exec": [
+      "gostress/internal/model"
+    ],
+    "gostress/internal/platform": [],
+    "gostress/internal/version": [],
+    "gostress/internal/scenario": [
+      "gostress/internal/exec",
+      "gostress/internal/model"
+    ],
+    "gostress/internal/script": [
+      "gostress/internal/exec",
+      "gostress/internal/model"
+    ],
+    "gostress/internal/engine": [
+      "gostress/internal/exec",
+      "gostress/internal/model",
+      "gostress/internal/scenario",
+      "gostress/internal/version"
+    ],
+    "gostress/internal/runtime": [
+      "gostress/internal/engine",
+      "gostress/internal/exec",
+      "gostress/internal/model",
+      "gostress/internal/scenario",
+      "gostress/internal/script",
+      "gostress/internal/store"
+    ],
+    "gostress/internal/metrics": [
+      "gostress/internal/model"
+    ],
+    "gostress/internal/health": [
+      "gostress/internal/model",
+      "gostress/internal/platform",
+      "gostress/internal/version"
+    ],
+    "gostress/internal/hostmon": [
+      "gostress/internal/model",
+      "gostress/internal/platform"
+    ],
+    "gostress/internal/store": [
+      "gostress/internal/model"
+    ],
+    "gostress/internal/control": [
+      "gostress/internal/engine",
+      "gostress/internal/model",
+      "gostress/internal/store",
+      "gostress/internal/version"
+    ],
+    "gostress/internal/api": [
+      "gostress/internal/control",
+      "gostress/internal/model",
+      "gostress/internal/store",
+      "gostress/internal/version",
+      "gostress/web"
+    ],
+    "gostress/web": [],
+    "gostress/cmd/gostress": [
+      "*"
+    ],
+    "gostress/examples/mockapi": []
+  },
+  "dependencyExceptions": [
+    {
+      "rule": "HARNESS-DEP-EX-001",
+      "from": "gostress/internal/runtime",
+      "to": "gostress/internal/store",
+      "reason": "runtime reuses store.HashContent; move to a foundation utility in a follow-up",
+      "expires": "2026-12-31"
+    }
+  ],
+  "fileSizes": {
+    "sourceMaxLines": 500,
+    "testMaxLines": 300,
+    "grandfathered": {
+      "cmd/gostress/main.go": 70,
+      "internal/api/api_test.go": 302,
+      "internal/control/manager.go": 570,
+      "internal/health/health_test.go": 332,
+      "internal/hostmon/hostmon_test.go": 635,
+      "internal/metrics/collector_test.go": 500,
+      "internal/metrics/collector.go": 780,
+      "internal/script/runtime_test.go": 391
+    }
+  },
+  "logging": {
+    "forbiddenPatterns": [
+      "fmt.Print",
+      "fmt.Printf",
+      "fmt.Println",
+      "log.Print",
+      "log.Printf",
+      "log.Println",
+      "println(",
+      "print("
+    ],
+    "exclude": [
+      "cmd/",
+      "examples/",
+      "web/"
+    ]
+  },
+  "docs": {
+    "freshnessDays": 90,
+    "ignoreLinks": [
+      "http://",
+      "https://",
+      "mailto:",
+      "#"
+    ]
+  },
+  "coverage": {
+    "command": "go test -count=1 -coverprofile=.harness/coverage.out ./...",
+    "profile": ".harness/coverage.out",
+    "funcCommand": "go tool cover -func .harness/coverage.out",
+    "thresholds": {
+      "statements": 100,
+      "functions": 100,
+      "branches": 100,
+      "lines": 100
+    },
+    "exceptions": [],
+    "notes": "Go coverprofile has no native branch metric; statements+functions 100% are the enforceable proxy. No legacy baseline in the final gate."
+  },
+  "ui": {
+    "syntaxCommand": "node --check",
+    "testCommand": null,
+    "coverageCommand": "node web/test/check-coverage.mjs",
+    "thresholds": {
+      "lines": 100,
+      "branches": 100,
+      "functions": 100,
+      "statements": 100
+    },
+    "exceptions": []
+  }
+}

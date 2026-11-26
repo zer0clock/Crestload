@@ -19,10 +19,21 @@ const dnsLookupTimeout = 3 * time.Second
 // lookupHostFunc matches net.Resolver.LookupHost.
 type lookupHostFunc func(ctx context.Context, host string) ([]string, error)
 
+// tempFile is the subset of *os.File that verifyDataDir needs.
+type tempFile interface {
+	Name() string
+	Close() error
+}
+
 // Variables are injectable so tests never touch the real network or platform.
 var (
 	dnsLookupHost  = net.DefaultResolver.LookupHost
 	detectPlatform = platform.Detect
+	// createTempFile is a seam so tests can exercise the create/close failure
+	// paths without depending on filesystem ACLs.
+	createTempFile = func(dir, pattern string) (tempFile, error) {
+		return os.CreateTemp(dir, pattern)
+	}
 )
 
 // Preflight runs non-blocking startup checks: the data directory must be
@@ -53,7 +64,7 @@ func verifyDataDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(dir, ".gostress-preflight-*")
+	file, err := createTempFile(dir, ".gostress-preflight-*")
 	if err != nil {
 		return err
 	}

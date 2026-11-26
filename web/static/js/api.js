@@ -33,7 +33,7 @@ const ERROR_CODE_MESSAGES = {
 
 function translateError(code, serverMessage) {
   const base = ERROR_CODE_MESSAGES[code];
-  if (!base) return serverMessage || '请求失败';
+  if (!base) return serverMessage;
   if (code === 'invalid_run' || code === 'invalid_script' || code === 'invalid_json') {
     return base + '：' + serverMessage;
   }

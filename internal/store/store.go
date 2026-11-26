@@ -95,11 +95,7 @@ func (s *Store) SaveScript(script model.Script) error {
 	script.UpdatedAt = time.Now().UTC()
 	script.Size = len(script.Content)
 	script.Hash = HashContent(script.Content)
-	data, err := json.MarshalIndent(script, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(s.scriptPath(script.ID), data)
+	return writeJSONAtomic(s.scriptPath(script.ID), script)
 }
 
 // GetScript returns a script with content.
@@ -194,11 +190,7 @@ func (s *Store) CreateRun(rec RunRecord, scriptContent string) error {
 	if err := writeAtomic(s.scriptSnapshotPath(rec.RunID), []byte(scriptContent)); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(s.metaPath(rec.RunID), data)
+	return writeJSONAtomic(s.metaPath(rec.RunID), rec)
 }
 
 // GetRunMeta reads the run metadata.
@@ -228,11 +220,7 @@ func (s *Store) UpdateRunStatus(id string, status model.RunStatus, finishedAt *t
 	}
 	rec.Status = status
 	rec.FinishedAt = finishedAt
-	data, err := json.MarshalIndent(rec, "", "  ")
-	if err != nil {
-		return err
-	}
-	return writeAtomic(s.metaPath(id), data)
+	return writeJSONAtomic(s.metaPath(id), rec)
 }
 
 // AppendSnapshot appends a snapshot without its (potentially large) time series.
@@ -259,11 +247,7 @@ func (s *Store) FinishRun(report model.Report) error {
 	if err := checkID(report.RunID); err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(report, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := writeAtomic(s.reportPath(report.RunID), data); err != nil {
+	if err := writeJSONAtomic(s.reportPath(report.RunID), report); err != nil {
 		return err
 	}
 	return s.UpdateRunStatus(report.RunID, report.Status, report.FinishedAt)
@@ -436,34 +420,6 @@ func (s *Store) RecoverInterrupted(now time.Time) ([]string, error) {
 		ids = append(ids, rec.RunID)
 	}
 	return ids, nil
-}
-
-func writeAtomic(path string, data []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, ".tmp-*")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Rename(tmpName, path); err != nil {
-		if rmErr := os.Remove(path); rmErr == nil {
-			return os.Rename(tmpName, path)
-		}
-		return err
-	}
-	return nil
 }
 
 func splitNonEmptyLines(data []byte) [][]byte {

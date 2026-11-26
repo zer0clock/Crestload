@@ -98,3 +98,53 @@ go vet ./...
 - 磁盘 IO 在部分平台可能包含分区重复计数，标注 best effort；进程句柄/IO 在部分平台不可用。
 - UI 图表库 ECharts 6.1.0 vendor 约 1.1MB，二进制增大；无 CDN/无构建。
 - v1.0 的容量基线仍是主要性能参考；v1.1 未改 HTTP 发压热路径，未单独做 UI 开关 A/B。
+
+
+---
+
+## project-harness 初始化（2026-11-26，严格 B 方案）
+
+### 结果
+
+- 仓库从“无 harness”初始化为 agent 可导航、机械强制的工程环境。
+- Go 全仓（cmd、examples、internal、web）statement/function 覆盖率 **100%**，无 coverage 例外。
+- web/static/js 20 个文件 c8 V8 coverage 的 lines/branches/functions/statements **全部 100%**，无例外；299 个 Node tests 通过。
+- node scripts/harness/check-all.mjs **PASS**：dependencies、sizes、logging、naming、docs、coverage、ui 七组。
+- go test ./...、go test -race ./...、scripts/check.ps1、scripts/e2e.ps1 全部通过；Windows/Linux/Darwin 交叉编译通过。
+- fresh-agent 仅凭 AGENTS.md + ARCHITECTURE.md + docs/README.md 完成导航测试：能回答新功能落点、文档落点、验证命令。
+
+### 新增/迁移
+
+- 根 AGENTS.md（≤120 行，地图式入口）与 ARCHITECTURE.md（分层/依赖矩阵/不变量/变更落点）。
+- docs 知识库：README 索引、design-docs、exec-plans、product-specs、references、enforcement、
+  DESIGN/FRONTEND/PLANS/PRODUCT_SENSE/QUALITY_SCORE/RELIABILITY/SECURITY；旧 docs/architecture.md 保留为指针。
+- .harness.json：分层规则、文件大小、日志、文档、覆盖率、前端覆盖率与例外清单（当前空洞）。
+- scripts/harness/*.mjs：可独立运行的检查 + check-all 编排。
+- .agents/skills/：doc-garden、arch-check、harness-check、quality-check、plan-create、plan-complete、debt-log、review。
+- .github/workflows/ci.yml：test、harness（Ubuntu+Windows 矩阵）、doc-freshness（每周）、cross-build。
+- package.json + pnpm-lock.yaml + web/test：jsdom + c8 Node 单元测试与覆盖率门禁。
+
+### 验证命令与结果
+
+~~~powershell
+node scripts/harness/check-all.mjs
+# all harness checks passed
+go test ./...
+go test -race ./...
+scripts/check.ps1
+# all checks passed
+scripts/e2e.ps1
+# E2E PASS
+~~~
+
+### 明确例外
+
+- Go coverprofile 没有原生 branch 指标；以 100% statements + functions 作为可执行代理，已在 .harness.json 与本文档记录。
+- internal/runtime -> internal/store 的 HashContent 依赖是已知分层例外，保留至 foundation 工具包迁移。
+- platform 的 Unix 构建文件由 CI Linux 覆盖；本地 Windows 只能验证 Windows 构建。
+- 除上述外无覆盖率/UI 例外；.harness.json coverage.exceptions 与 ui.exceptions 均为空。
+
+### 后续开发方式
+
+所有非平凡改动按 project-harness operate 流程：在 docs/exec-plans/active/ 写计划 →
+按切片实现 → go test/race + harness:check + e2e → 更新文档 → 计划移到 completed/。

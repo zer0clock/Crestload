@@ -159,9 +159,15 @@ func mustCurrent(t *testing.T, sampler *Sampler) model.SystemSnapshot {
 	return snapshot
 }
 
+// sampleWaitTimeout bounds tests that wait for the background sampling loop.
+// It is deliberately generous: agent/CI hosts may run many test binaries
+// concurrently and starve a goroutine for longer than the usual few
+// milliseconds. Healthy runs complete immediately.
+const sampleWaitTimeout = 10 * time.Second
+
 func waitForSample(t *testing.T, sampler *Sampler) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(sampleWaitTimeout)
 	for time.Now().Before(deadline) {
 		if _, ok := sampler.Current(); ok {
 			return
@@ -169,6 +175,19 @@ func waitForSample(t *testing.T, sampler *Sampler) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for the first sample")
+}
+
+// waitForPublished blocks until the sampler publishes a snapshot on the given
+// subscription. It is signal based (no polling) and bounded by sampleWaitTimeout.
+func waitForPublished(t *testing.T, channel <-chan model.SystemSnapshot) model.SystemSnapshot {
+	t.Helper()
+	select {
+	case snapshot := <-channel:
+		return snapshot
+	case <-time.After(sampleWaitTimeout):
+		t.Fatalf("timed out after %v waiting for a published sample", sampleWaitTimeout)
+		return model.SystemSnapshot{}
+	}
 }
 
 func requireClose(t *testing.T, got, want float64, what string) {

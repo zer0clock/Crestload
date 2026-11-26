@@ -37,6 +37,10 @@ type templatePart struct {
 
 var uuidFallback atomic.Uint64
 
+// uuidRandRead is crypto/rand.Read, injectable so tests can exercise the
+// fallback path deterministically.
+var uuidRandRead = rand.Read
+
 // CompileTemplate parses a {{...}} template.
 func CompileTemplate(raw string) (*Template, error) {
 	t := &Template{raw: raw, static: true}
@@ -180,7 +184,7 @@ func resolvePart(name string, ctx *RenderContext) (string, bool, error) {
 
 func newUUID() string {
 	var b [16]byte
-	if _, err := rand.Read(b[:]); err == nil {
+	if _, err := uuidRandRead(b[:]); err == nil {
 		b[6] = (b[6] & 0x0f) | 0x40
 		b[8] = (b[8] & 0x3f) | 0x80
 		var out [36]byte

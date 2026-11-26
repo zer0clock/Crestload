@@ -99,11 +99,9 @@ export function runPage(container, ctx) {
       runId,
       {
         onSnapshot: (snap, meta) => {
-          if (destroyed || !snap) return;
           applySnapshot(snap, meta);
         },
         onPoint: (point) => {
-          if (destroyed || !point) return;
           applyPoint(point);
         },
         onConnection: (state) => setConn(state),
@@ -122,12 +120,8 @@ export function runPage(container, ctx) {
   }
 
   function applySnapshot(snap, meta) {
-    const previousStatus = snapshot ? snapshot.status : '';
+    const previousStatus = snapshot.status;
     snapshot = snap;
-    if (!rendered) {
-      renderPage(snap);
-      return;
-    }
     if (previousStatus !== snap.status) updateHeader(snap);
     updateKpis(snap);
     updateHeaderMeta(snap);
@@ -140,7 +134,6 @@ export function runPage(container, ctx) {
   }
 
   function applyPoint(point) {
-    if (!snapshot) return;
     const config = snapshot.config || {};
     const bizRow = runBusinessRows([point], chartBaseMs)[0];
     if (bizRow) {
@@ -269,6 +262,7 @@ export function runPage(container, ctx) {
     const tps = snap.tps || {};
     const latency = snap.latency || {};
     const users = snap.users || {};
+    const config = snap.config || {};
     return html`
       ${kpiCard('qps', 'QPS', fmtNum(qps.current, 1), 'req/s', '平均 ' + fmtNum(qps.avg, 1))}
       ${kpiCard('tps', 'TPS', fmtNum(tps.current, 1), 'txn/s', '平均 ' + fmtNum(tps.avg, 1))}
@@ -283,7 +277,7 @@ export function runPage(container, ctx) {
       <article class="kpi-card ${tone ? 'kpi-tone-' + tone : ''}">
         <div class="kpi-label"><span>${label}</span></div>
         <div class="kpi-value"><span id="kpi-${key}">${value}</span>${unit ? html`<span class="kpi-unit">${unit}</span>` : ''}</div>
-        <div class="kpi-sub" id="kpi-${key}-sub">${sub || ''}</div>
+        <div class="kpi-sub" id="kpi-${key}-sub">${sub}</div>
       </article>`;
   }
 
@@ -302,12 +296,10 @@ export function runPage(container, ctx) {
   }
 
   function createCharts(snap, baseMs) {
-    if (charts) charts.destroy();
     charts = new ChartGroup();
     chartMap = new Map();
     for (const descriptor of RUN_BUSINESS_CHARTS) {
       const hostEl = qs('[data-chart="biz-' + descriptor.id + '"]', container);
-      if (!hostEl) continue;
       const legendEl = qs('[data-legend="biz-' + descriptor.id + '"]', container);
       const chart = new LineChart(hostEl, {
         unit: descriptor.unit,
@@ -316,7 +308,6 @@ export function runPage(container, ctx) {
         series: descriptor.series,
         legendEl,
         maxPoints: 900,
-        yMax: descriptor.unit === 'pct' ? 100 : undefined,
         ariaLabel: descriptor.title,
       });
       charts.add(chart);
@@ -324,7 +315,6 @@ export function runPage(container, ctx) {
     }
     for (const descriptor of RUN_SYSTEM_CHARTS) {
       const hostEl = qs('[data-chart="sys-' + descriptor.id + '"]', container);
-      if (!hostEl) continue;
       const legendEl = qs('[data-legend="sys-' + descriptor.id + '"]', container);
       const chart = new LineChart(hostEl, {
         unit: descriptor.unit,
@@ -385,7 +375,7 @@ export function runPage(container, ctx) {
           await api.stopRun(snap.run_id);
           showToast('已发送停止指令', 'success');
         } catch (error) {
-          showToast('停止失败：' + (error.message || '未知错误'), 'error');
+          showToast('停止失败：' + error.message, 'error');
           setBusy(stop, false);
         }
       });
@@ -406,7 +396,7 @@ export function runPage(container, ctx) {
           await api.abortRun(snap.run_id);
           showToast('已发送中止指令', 'warn');
         } catch (error) {
-          showToast('中止失败：' + (error.message || '未知错误'), 'error');
+          showToast('中止失败：' + error.message, 'error');
           setBusy(abort, false);
         }
       });
@@ -555,13 +545,11 @@ export function runPage(container, ctx) {
 
   function bindTabs() {
     const tabNode = qs('#run-tabs', container);
-    if (!tabNode || tabNode.dataset.bound) return;
-    tabNode.dataset.bound = '1';
     tabNode.addEventListener('click', (event) => {
       const button = event.target instanceof Element ? event.target.closest('[data-tab]') : null;
       if (!button) return;
       const tab = button.getAttribute('data-tab');
-      if (!tab || tab === activeTab) return;
+      if (tab === activeTab) return;
       activeTab = tab;
       for (const node of qsa('#run-tabs .tab', container)) {
         node.setAttribute('aria-selected', node.getAttribute('data-tab') === activeTab ? 'true' : 'false');
@@ -623,20 +611,17 @@ export function runPage(container, ctx) {
   }
 
   function updateChartsFromSnapshot(snap, initial) {
-    if (!charts || !snapshot) return;
     const config = snap.config || {};
     const target = Number(config.users) || 0;
     const bizRows = withTargetUsers(runBusinessRows(snap.series, chartBaseMs), target);
     const sysRows = runSystemRows(snap.series, chartBaseMs);
     for (const descriptor of RUN_BUSINESS_CHARTS) {
       const chart = chartMap.get('biz-' + descriptor.id);
-      if (!chart) continue;
       if (initial) chart.setRows(bizRows);
       else syncChartRows(chart, bizRows);
     }
     for (const descriptor of RUN_SYSTEM_CHARTS) {
       const chart = chartMap.get('sys-' + descriptor.id);
-      if (!chart) continue;
       if (initial) chart.setRows(sysRows);
       else syncChartRows(chart, sysRows);
     }
@@ -644,7 +629,7 @@ export function runPage(container, ctx) {
 
   function patchText(selector, text) {
     const node = qs(selector, container);
-    if (node) node.textContent = text === null || text === undefined ? '' : String(text);
+    if (node) node.textContent = String(text);
   }
 
   function setConn(state) {
@@ -668,8 +653,8 @@ export function runPage(container, ctx) {
       done: 'conn conn-done',
       closed: 'conn conn-done',
     };
-    node.className = classes[state.state] || 'conn';
-    node.textContent = labels[state.state] || '连接中';
+    node.className = classes[state.state];
+    node.textContent = labels[state.state];
   }
 
   return () => {

@@ -17,6 +17,14 @@ coverage.html
 # local toolchain hints
 .toolchain/
 
+# harness/test artifacts
+/.harness/
+/node_modules/
+coverage/
+coverage.html
+web/test-results/
+web/coverage/
+
 # editor / OS
 .idea/
 .vscode/

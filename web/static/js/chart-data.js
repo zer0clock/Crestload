@@ -244,18 +244,9 @@ export function syncChartRows(chart, rows) {
     return;
   }
   const lastT = chart.rows[chart.rows.length - 1].t;
-  let appended = 0;
   for (const row of rows) {
     if (!row || !Number.isFinite(row.t)) continue;
-    if (row.t >= lastT) {
-      chart.appendRow(row);
-      appended += 1;
-    }
-  }
-  if (appended === 0 && chart.rows.length > 0) {
-    // Same timestamps but refreshed values (e.g. late aggregation): replace tail.
-    const last = rows[rows.length - 1];
-    if (last && last.t === lastT) chart.appendRow(last);
+    if (row.t >= lastT) chart.appendRow(row);
   }
 }
 

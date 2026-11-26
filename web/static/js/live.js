@@ -12,7 +12,7 @@ export function isTerminalStatus(status) {
   return status === 'completed' || status === 'aborted' || status === 'failed' || status === 'interrupted';
 }
 
-class BaseLive {
+export class BaseLive {
   constructor(url, handlers = {}, options = {}) {
     this.url = url;
     this.handlers = handlers;

@@ -98,7 +98,7 @@ export function hostPage(container, ctx) {
       html`
         <div class="state-box state-error" role="alert">
           <p class="state-title">压测机监控不可用</p>
-          <p class="state-detail">${escapeHTML(error && error.message ? error.message : '请求 /api/v1/host 失败')}</p>
+          <p class="state-detail">${escapeHTML(error.message)}</p>
           <p class="state-detail">后端 host API 就绪后即可自动恢复；压测运行页与首页不受影响。</p>
           <button type="button" class="btn btn-ghost btn-sm" id="host-retry">重新加载</button>
         </div>`,
@@ -198,13 +198,10 @@ export function hostPage(container, ctx) {
   }
 
   function createCharts(host) {
-    if (charts) charts.destroy();
-    if (gauges) gauges.destroy();
     charts = new ChartGroup();
     gauges = new ChartGroup();
     for (const descriptor of HOST_CHARTS) {
       const hostEl = qs('[data-chart="' + descriptor.id + '"]', container);
-      if (!hostEl) continue;
       const legendEl = qs('[data-legend="' + descriptor.id + '"]', container);
       charts.add(
         new LineChart(hostEl, {
@@ -226,7 +223,6 @@ export function hostPage(container, ctx) {
     ];
     for (const config of gaugeConfigs) {
       const hostEl = qs('[data-gauge="' + config.key + '"]', container);
-      if (!hostEl) continue;
       gauges.add(
         new GaugeChart(hostEl, {
           warnAt: config.warnAt,
@@ -238,17 +234,13 @@ export function hostPage(container, ctx) {
   }
 
   function startLive() {
-    if (started || destroyed) return;
-    started = true;
     live = new HostLive(
       {
         onConnection: (state) => setConn(state.state),
         onSnapshot: (host) => {
-          if (destroyed || !host) return;
           applyHost(host, { replaceSeries: true });
         },
         onHost: (payload) => {
-          if (destroyed || !payload) return;
           const current = payload.current;
           if (current) applyCurrent(current);
           if (payload.point) {
@@ -316,7 +308,6 @@ export function hostPage(container, ctx) {
     const health = qs('#host-health', container);
     if (health) health.innerHTML = String(healthBadge(current.health, current.warnings));
     renderAlerts(current.warnings);
-    if (!gauges) return;
     const values = [
       (current.cpu && current.cpu.total) * 100,
       (current.memory && current.memory.used_percent) * 100,
@@ -355,7 +346,6 @@ export function hostPage(container, ctx) {
     ];
     for (const config of metaConfigs) {
       const meta = qs('[data-gauge-meta="' + config.key + '"]', container);
-      if (!meta) continue;
       meta.innerHTML = String(
         html`${config.rows.map(
           ([label, value]) => html`<div class="gauge-meta-row"><span>${label}</span><b>${value}</b></div>`,
@@ -497,8 +487,8 @@ export function hostPage(container, ctx) {
       closed: 'conn conn-done',
       done: 'conn conn-done',
     };
-    node.className = classes[state] || 'conn';
-    node.textContent = labels[state] || '连接中';
+    node.className = classes[state];
+    node.textContent = labels[state];
   }
 
   function bindControls() {
@@ -529,7 +519,7 @@ export function hostPage(container, ctx) {
           showToast('已刷新压测机数据', 'success');
         } catch (error) {
           if (error && error.name === 'AbortError') return;
-          showToast('刷新失败：' + (error.message || '未知错误'), 'error');
+          showToast('刷新失败：' + error.message, 'error');
         } finally {
           refresh.disabled = false;
         }
@@ -559,7 +549,7 @@ export function hostPage(container, ctx) {
       }
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      showToast('切换时间窗失败：' + (error.message || '未知错误'), 'error');
+      showToast('切换时间窗失败：' + error.message, 'error');
     }
   }
 

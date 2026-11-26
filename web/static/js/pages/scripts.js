@@ -117,7 +117,7 @@ export function scriptsPage(container, ctx) {
           startNewDraft(name, content, type);
           showToast('已载入文件内容，保存后才会写入服务端', 'info');
         } catch (error) {
-          showToast('读取文件失败：' + (error.message || '未知错误'), 'error');
+          showToast('读取文件失败：' + error.message, 'error');
         }
       });
     }
@@ -150,7 +150,7 @@ export function scriptsPage(container, ctx) {
           showToast('脚本列表已刷新', 'success');
         } catch (error) {
           if (error && error.name === 'AbortError') return;
-          showToast('刷新失败：' + (error.message || '未知错误'), 'error');
+          showToast('刷新失败：' + error.message, 'error');
         } finally {
           setBusy(refreshButton, false);
         }
@@ -300,10 +300,8 @@ export function scriptsPage(container, ctx) {
   }
 
   function bindEditor() {
-    if (!editorEls || !editorEls.input) return;
     const input = editorEls.input;
     input.addEventListener('input', () => {
-      if (!draft) return;
       draft.content = input.value;
       markDirty();
       refreshGutter();
@@ -328,7 +326,6 @@ export function scriptsPage(container, ctx) {
     });
     if (editorEls.name) {
       editorEls.name.addEventListener('input', () => {
-        if (!draft) return;
         draft.name = editorEls.name.value;
         markDirty();
         renderStatus();
@@ -336,7 +333,6 @@ export function scriptsPage(container, ctx) {
     }
     if (editorEls.type) {
       editorEls.type.addEventListener('change', () => {
-        if (!draft) return;
         draft.type = editorEls.type.value;
         markDirty();
       });
@@ -358,7 +354,6 @@ export function scriptsPage(container, ctx) {
   }
 
   function refreshGutter() {
-    if (!editorEls || !editorEls.gutter || !editorEls.input) return;
     const lines = editorEls.input.value.split('\n').length;
     const errorLines = new Set();
     if (validation && Array.isArray(validation.errors)) {
@@ -375,7 +370,6 @@ export function scriptsPage(container, ctx) {
   }
 
   function renderStatus() {
-    if (!editorEls || !editorEls.status || !draft) return;
     const bytes = new Blob([draft.content]).size;
     const items = [
       html`<span class="badge badge-${draft.type === 'starlark' ? 'info' : 'muted'}">${fmtScriptType(draft.type)}</span>`,
@@ -392,7 +386,6 @@ export function scriptsPage(container, ctx) {
   }
 
   function renderValidation() {
-    if (!editorEls || !editorEls.validationBox) return;
     if (validationError) {
       editorEls.validationBox.innerHTML = String(
         html`<div class="editor-errors"><div class="editor-error-item">${escapeHTML(validationError)}</div></div>`,
@@ -445,7 +438,6 @@ export function scriptsPage(container, ctx) {
   }
 
   function jumpToLine(line) {
-    if (!editorEls || !editorEls.input) return;
     const input = editorEls.input;
     const lines = input.value.split('\n');
     let offset = 0;
@@ -458,7 +450,6 @@ export function scriptsPage(container, ctx) {
   }
 
   async function validate() {
-    if (!draft) return;
     const button = qs('#btn-validate', container);
     setBusy(button, true, '校验中…');
     try {
@@ -471,7 +462,7 @@ export function scriptsPage(container, ctx) {
       renderValidation();
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      validationError = '校验请求失败：' + (error.message || '未知错误');
+      validationError = '校验请求失败：' + error.message;
       showToast(validationError, 'error');
       renderValidation();
     } finally {
@@ -516,7 +507,7 @@ export function scriptsPage(container, ctx) {
           renderValidation();
         }
       }
-      showToast('保存失败：' + (error.message || '未知错误'), 'error');
+      showToast('保存失败：' + error.message, 'error');
     } finally {
       saving = false;
       setBusy(saveButton, false);
@@ -524,7 +515,6 @@ export function scriptsPage(container, ctx) {
   }
 
   async function remove() {
-    if (!savedScript) return;
     const ok = await confirmDialog({
       title: '删除脚本',
       message: '确定删除脚本「' + savedScript.name + '」吗？该操作不可撤销。',
@@ -546,7 +536,7 @@ export function scriptsPage(container, ctx) {
       if (ctx.navigate) ctx.navigate('/scripts', { replace: true });
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      showToast('删除失败：' + (error.message || '未知错误'), 'error');
+      showToast('删除失败：' + error.message, 'error');
     }
   }
 

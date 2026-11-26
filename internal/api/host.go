@@ -74,15 +74,10 @@ func (s *Server) handleHostStream(w http.ResponseWriter, r *http.Request) {
 		_ = writeSSE(w, "host", seq, map[string]any{"current": current, "point": current.ToPoint(current.SampledAt.Unix())})
 		flusher.Flush()
 	}
-	ch, unsub, err := s.subscribeHost()
-	if err != nil {
-		_ = writeSSE(w, "error", 0, map[string]any{"message": err.Error()})
-		flusher.Flush()
-		return
-	}
+	ch, unsub := s.subscribeHost()
 	defer unsub()
 
-	heartbeat := time.NewTicker(15 * time.Second)
+	heartbeat := time.NewTicker(sseHeartbeat)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -113,9 +108,8 @@ func (s *Server) handleHostStream(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *Server) subscribeHost() (<-chan model.SystemSnapshot, func(), error) {
-	ch, unsub := s.opts.Host.Subscribe()
-	return ch, unsub, nil
+func (s *Server) subscribeHost() (<-chan model.SystemSnapshot, func()) {
+	return s.opts.Host.Subscribe()
 }
 
 func (s *Server) systemEnvironment() model.Environment {

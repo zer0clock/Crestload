@@ -12,7 +12,7 @@ export function parseHash(hash) {
   const queryIndex = raw.indexOf('?');
   const pathPart = queryIndex >= 0 ? raw.slice(0, queryIndex) : raw;
   const queryPart = queryIndex >= 0 ? raw.slice(queryIndex + 1) : '';
-  let path = pathPart || '/';
+  let path = pathPart;
   if (path.length > 1) path = path.replace(/\/+$/, '');
   return { path, query: new URLSearchParams(queryPart) };
 }
@@ -77,7 +77,7 @@ export class Router {
     if (this._started) return this;
     this._started = true;
     window.addEventListener('hashchange', this._onHashChange);
-    if (!window.location.hash || window.location.hash === '#') {
+    if (!window.location.hash) {
       history.replaceState(null, '', '#/');
     }
     this.handle();

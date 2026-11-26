@@ -83,7 +83,6 @@ export function fmtNum(value, digits = 2, fallback = '—') {
     text = String(Math.round(value));
   } else {
     text = value.toFixed(d).replace(/\.?0+$/, '');
-    if (text === '' || text === '-') text = '0';
   }
   return groupInteger(text);
 }

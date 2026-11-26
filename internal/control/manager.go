@@ -254,19 +254,12 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 			st.eng.Abort()
 			select {
 			case <-errCh:
-			case <-time.After(5 * time.Second):
+			case <-time.After(abortGrace):
 			}
 			m.finish(st, nil, model.RunStatusAborted)
 			return
 		case err := <-errCh:
-			status := model.RunStatusCompleted
-			if st.eng.Aborted() {
-				status = model.RunStatusAborted
-			}
-			if err != nil {
-				status = model.RunStatusFailed
-			}
-			m.finish(st, err, status)
+			m.finish(st, err, runResultStatus(st.eng.Aborted(), err))
 			return
 		case now := <-ticker.C:
 			gen := st.health.Sample(now)
@@ -309,9 +302,6 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 	}
 	if snap.Status == model.RunStatusAborted {
 		snap.Quality.Notes = append(snap.Quality.Notes, "run was aborted; metrics cover only the completed portion")
-	}
-	if snap.Quality.HealthState == "" {
-		snap.Quality.HealthState = model.HealthOK
 	}
 	snap.Quality.GeneratorLimited = snap.Quality.GeneratorLimited || st.health.Limited()
 	st.setStatus(snap.Status)

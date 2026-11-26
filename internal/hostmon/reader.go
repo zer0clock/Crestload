@@ -39,9 +39,15 @@ type rawCPUTimes struct {
 // total returns the cumulative total CPU seconds, mirroring gopsutil's
 // TimesStat.Total (Linux guest time is already accounted for under nice/user).
 func (t rawCPUTimes) total() float64 {
+	return cpuTotal(t, runtime.GOOS == "linux")
+}
+
+// cpuTotal sums the cumulative counters. Linux guest time is already accounted
+// for under nice/user, so Linux subtracts it.
+func cpuTotal(t rawCPUTimes, linux bool) float64 {
 	total := t.User + t.System + t.Idle + t.Nice + t.Iowait + t.Irq +
 		t.Softirq + t.Steal + t.Guest + t.GuestNice
-	if runtime.GOOS == "linux" {
+	if linux {
 		total -= t.Guest + t.GuestNice
 	}
 	return total
@@ -131,11 +137,25 @@ type rawReader interface {
 	Process() (rawProcess, bool)
 }
 
+// Platform call hooks. Production uses the gopsutil functions directly; tests
+// replace them to simulate failing or partial platform reads on any host.
+var (
+	readCPUTimes       = cpu.Times
+	readVirtualMemory  = mem.VirtualMemory
+	readSwapMemory     = mem.SwapMemory
+	readLoadAvg        = load.Avg
+	readPartitions     = disk.Partitions
+	readDiskUsage      = disk.Usage
+	readDiskIOCounters = disk.IOCounters
+	readNetIOCounters  = gnet.IOCounters
+	newOSProcess       = gprocess.NewProcess
+)
+
 // platformReader is the production rawReader backed by gopsutil v4.
 type platformReader struct{}
 
 func (platformReader) CPU() ([]rawCPUTimes, bool) {
-	stats, err := cpu.Times(true)
+	stats, err := readCPUTimes(true)
 	if err != nil || len(stats) == 0 {
 		return nil, false
 	}
@@ -159,7 +179,7 @@ func (platformReader) CPU() ([]rawCPUTimes, bool) {
 }
 
 func (platformReader) Memory() (rawMemory, bool) {
-	stat, err := mem.VirtualMemory()
+	stat, err := readVirtualMemory()
 	if err != nil || stat == nil || stat.Total == 0 {
 		return rawMemory{}, false
 	}
@@ -171,7 +191,7 @@ func (platformReader) Memory() (rawMemory, bool) {
 }
 
 func (platformReader) Swap() (rawSwap, bool) {
-	stat, err := mem.SwapMemory()
+	stat, err := readSwapMemory()
 	if err != nil || stat == nil {
 		return rawSwap{}, false
 	}
@@ -179,13 +199,18 @@ func (platformReader) Swap() (rawSwap, bool) {
 }
 
 func (platformReader) Load() (rawLoad, bool) {
-	// Windows has no Unix load average: gopsutil synthesizes one from the
-	// processor queue length. model.SystemLoad documents Windows as
-	// Available=false, so the metric is reported as unavailable there.
-	if runtime.GOOS == "windows" {
+	return readLoad(runtime.GOOS, readLoadAvg)
+}
+
+// readLoad applies the per-OS availability rule before calling the platform
+// load-average reader. Windows has no Unix load average: gopsutil synthesizes
+// one from the processor queue length, so model.SystemLoad documents Windows as
+// Available=false.
+func readLoad(goos string, avg func() (*load.AvgStat, error)) (rawLoad, bool) {
+	if goos == "windows" {
 		return rawLoad{}, false
 	}
-	stat, err := load.Avg()
+	stat, err := avg()
 	if err != nil || stat == nil {
 		return rawLoad{}, false
 	}
@@ -193,7 +218,7 @@ func (platformReader) Load() (rawLoad, bool) {
 }
 
 func (platformReader) Partitions() ([]rawPartition, bool) {
-	stats, err := disk.Partitions(false)
+	stats, err := readPartitions(false)
 	// Windows may return usable partitions together with a warning error (for
 	// example a drive that is not ready); keep the partial result.
 	current := make([]rawPartition, 0, len(stats))
@@ -217,7 +242,7 @@ func (platformReader) Usage(path string) (rawUsage, bool) {
 	if path == "" {
 		return rawUsage{}, false
 	}
-	stat, err := disk.Usage(path)
+	stat, err := readDiskUsage(path)
 	if err != nil || stat == nil || stat.Total == 0 {
 		return rawUsage{}, false
 	}
@@ -231,7 +256,7 @@ func (platformReader) Usage(path string) (rawUsage, bool) {
 func (platformReader) DiskIO() ([]rawDiskIO, bool) {
 	// A non-nil error can accompany a usable partial map; keep the map if any
 	// counters were returned.
-	counters, _ := disk.IOCounters()
+	counters, _ := readDiskIOCounters()
 	if len(counters) == 0 {
 		return nil, false
 	}
@@ -250,7 +275,7 @@ func (platformReader) DiskIO() ([]rawDiskIO, bool) {
 }
 
 func (platformReader) NetIO() ([]rawNetIO, bool) {
-	counters, err := gnet.IOCounters(true)
+	counters, err := readNetIOCounters(true)
 	if err != nil || len(counters) == 0 {
 		return nil, false
 	}
@@ -275,7 +300,7 @@ func (platformReader) Process() (rawProcess, bool) {
 	current := rawProcess{RSSMB: platform.RSSMB()}
 	current.HeapBytes, current.Goroutines = readRuntimeProcessMetrics()
 
-	proc, err := gprocess.NewProcess(int32(os.Getpid()))
+	proc, err := newOSProcess(int32(os.Getpid()))
 	if err != nil {
 		return current, true
 	}

@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"gostress/internal/model"
 )
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +44,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	}
 	defer unsub()
 
-	heartbeat := time.NewTicker(15 * time.Second)
+	heartbeat := time.NewTicker(sseHeartbeat)
 	defer heartbeat.Stop()
 	for {
 		select {
@@ -53,19 +55,7 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			seq++
-			var data any
-			switch ev.Type {
-			case "snapshot":
-				data = ev.Snapshot
-			case "point":
-				data = ev.Point
-			case "state":
-				data = map[string]any{"status": ev.Status, "message": ev.Message}
-			case "done":
-				data = map[string]any{"run_id": ev.RunID, "status": ev.Status, "message": ev.Message}
-			default:
-				data = ev
-			}
+			data := sseData(ev)
 			if err := writeSSE(w, ev.Type, seq, data); err != nil {
 				return
 			}
@@ -80,6 +70,26 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			flusher.Flush()
 		}
 	}
+}
+
+// sseHeartbeat is the keep-alive interval for both SSE endpoints. It is a
+// variable so tests can shorten it instead of waiting 15 seconds.
+var sseHeartbeat = 15 * time.Second
+
+// sseData converts a live run event into the JSON payload of one SSE frame.
+// Unknown event types are forwarded verbatim so new event kinds stay visible.
+func sseData(ev model.Event) any {
+	switch ev.Type {
+	case "snapshot":
+		return ev.Snapshot
+	case "point":
+		return ev.Point
+	case "state":
+		return map[string]any{"status": ev.Status, "message": ev.Message}
+	case "done":
+		return map[string]any{"run_id": ev.RunID, "status": ev.Status, "message": ev.Message}
+	}
+	return ev
 }
 
 func writeSSE(w io.Writer, event string, id int64, data any) error {

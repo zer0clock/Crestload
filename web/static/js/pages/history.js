@@ -273,7 +273,7 @@ export function historyPage(container, ctx) {
       renderTable();
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      showToast('删除失败：' + (error.message || '未知错误'), 'error');
+      showToast('删除失败：' + error.message, 'error');
     }
   }
 
