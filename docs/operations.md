@@ -153,3 +153,27 @@ $env:CC = Join-Path $mingw 'gcc.exe'
 2. 替换 gostress.exe（或重新构建）。
 3. 启动后检查 interrupted 标记与历史报告。
 4. 强制刷新 UI（静态资源 no-cache）。
+
+
+## 压测机监控（v1.1）
+
+- 服务启动即启动 hostmon 后台采样器，默认 1s 一次，保留 15 分钟（900 点）内存历史；
+  与是否启动压测无关。
+- 页面入口：#/host。可看整机 CPU/每核、内存/Swap、磁盘分区使用率、
+  磁盘读写 MB/s 与 IOPS、网络收/发 MB/s 与 pps、进程 RSS/heap/goroutine/IO。
+- 运行页与报告页同时展示本次运行期间的压测机资源曲线；旧报告无 system 字段时显示
+  “旧版本无压测机数据”。
+- 指标单位：百分比 0..1（UI 展示为 %），内存 MB（MiB），IO MB/s，host 曲线 t 为 Unix 秒。
+- 系统 CPU 高只告警不判 critical（压测时高 CPU 是预期）；内存 ≥96% 或数据盘使用
+  ≥95% 会标记 host critical，并使运行结果标记 generator_limited，报告带 note。
+- 整机指标包含同机被测服务/其他进程；进程指标只统计 gostress。本机自压测时要结合两者解读。
+- 平台差异：load average 在 Windows 不提供；磁盘 IO 部分平台可能包含分区重复计数，
+  UI 标注 best effort；进程 IO/句柄在部分平台不可用，显示 N/A。
+- 主机监控数据只保存在内存环中，不跨重启；需要长期历史请用 Prometheus 等后续集成（非 v1.1）。
+
+### 前端 vendor
+
+- ECharts 6.1.0 位于 web/static/vendor/echarts/（Apache-2.0，含 LICENSE/NOTICE/README）。
+- 升级：从官方 npm 包替换 echarts.min.js、LICENSE、NOTICE，更新 README 版本，然后运行
+  scripts/ui-e2e.ps1（若存在）或手工打开首页/运行/压测机/报告页检查 canvas 非空。
+- 无 CDN；CSP 只允许 self；无外部字体。

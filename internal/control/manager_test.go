@@ -121,7 +121,17 @@ func newTestManager(t *testing.T) (*Manager, *store.Store) {
 		Preflight: func(model.RunConfig, string) []model.PreflightWarning {
 			return []model.PreflightWarning{{Level: "warn", Code: "test", Message: "test warning"}}
 		},
-		Environment:  func() model.Environment { return model.Environment{Hostname: "test"} },
+		Environment: func() model.Environment { return model.Environment{Hostname: "test"} },
+		Host: func() (model.SystemSnapshot, bool) {
+			return model.SystemSnapshot{
+				SampledAt: time.Now().UTC(),
+				Health:    model.HealthOK,
+				CPU:       model.SystemCPU{Total: 0.3, Available: true},
+				Memory:    model.SystemMemory{TotalMB: 16000, UsedMB: 8000, UsedPercent: 0.5, Available: true},
+				DataDisk:  model.DiskUsage{Mount: "C:", UsedPercent: 0.5},
+				Process:   model.ProcessStats{RSSMB: 100, HeapMB: 30, Goroutines: 50},
+			}, true
+		},
 		Logger:       slog.New(slog.NewTextHandler(io.Discard, nil)),
 		TickInterval: 25 * time.Millisecond,
 	})

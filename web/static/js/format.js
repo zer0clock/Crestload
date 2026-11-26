@@ -287,3 +287,71 @@ export function fmtText(value, fallback = '—') {
   if (value === null || value === undefined || value === '') return fallback;
   return String(value);
 }
+
+/** Uptime seconds as "3d 4h 05m" / "2h 10m" / "45s". */
+export function fmtUptime(seconds, fallback = '—') {
+  if (!isFiniteNumber(seconds) || seconds < 0) return fallback;
+  const total = Math.round(seconds);
+  const d = Math.floor(total / 86400);
+  const h = Math.floor((total % 86400) / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  if (d > 0) return d + 'd ' + h + 'h ' + pad2(m) + 'm';
+  if (h > 0) return h + 'h ' + pad2(m) + 'm';
+  if (m > 0) return m + 'm ' + pad2(s) + 's';
+  return s + 's';
+}
+
+/** Mebibytes with adaptive unit (MB/GB). */
+export function fmtMB(value, fallback = '—') {
+  if (!isFiniteNumber(value)) return fallback;
+  if (Math.abs(value) >= 1024) return fmtNum(value / 1024, 2) + ' GB';
+  return fmtNum(value, value >= 100 ? 0 : 1) + ' MB';
+}
+
+/** Throughput in MB/s with adaptive decimals. */
+export function fmtMBps(value, fallback = '—') {
+  if (!isFiniteNumber(value)) return fallback;
+  if (value >= 100) return fmtNum(value, 0) + ' MB/s';
+  if (value >= 10) return fmtNum(value, 1) + ' MB/s';
+  return fmtNum(value, 2) + ' MB/s';
+}
+
+/** IOPS style integer rate. */
+export function fmtIOPS(value, fallback = '—') {
+  if (!isFiniteNumber(value)) return fallback;
+  return fmtInt(value) + ' IOPS';
+}
+
+/** Percentage already expressed as 0..100 (system metrics converted). */
+export function fmtPctValue(value, digits = 1, fallback = '—') {
+  if (!isFiniteNumber(value)) return fallback;
+  const abs = Math.abs(value);
+  const d = abs >= 100 ? 0 : abs >= 10 ? Math.min(digits, 1) : digits;
+  return value.toFixed(d) + '%';
+}
+
+/** Percent value 0..1 rendered as e.g. "47.3%". */
+export function fmtPctShort(fraction, fallback = '—') {
+  if (!isFiniteNumber(fraction)) return fallback;
+  return fmtPctValue(fraction * 100, 1, fallback);
+}
+
+/**
+ * Compact mount point for display: Windows drive roots ("C:\Users\..." -> "C:") and
+ * long Unix paths ("/var/lib/gostress/data" -> "/var/.../data" is still noisy, so
+ * only the first segment plus last segment is kept). Full path stays in the title.
+ */
+export function fmtMount(mount, fallback = '—') {
+  if (mount === null || mount === undefined || mount === '') return fallback;
+  const text = String(mount);
+  const drive = /^([A-Za-z]:)(?:[\\/]|$)/.exec(text);
+  if (drive) return drive[1];
+  if (text.startsWith('/')) {
+    const parts = text.split('/').filter(Boolean);
+    if (parts.length <= 1) return '/' + (parts[0] || '');
+    return '/' + parts[0] + '/…/' + parts[parts.length - 1];
+  }
+  return text;
+}
+

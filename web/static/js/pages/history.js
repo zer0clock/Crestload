@@ -1,146 +1,281 @@
-// #/history - run history table with report, export and delete actions.
+// #/history — run history with filters, quality summary, report/export/delete.
 
-import { api } from '../api.js';
+import { api, exportUrl } from '../api.js';
 import {
   confirmDialog,
   html,
   mount,
-  on,
   qs,
   setBusy,
   showError,
   showLoading,
   showToast,
 } from '../dom.js';
-import { fmtInt, fmtText } from '../format.js';
-import { renderHistoryTable } from '../views.js';
+import {
+  fmtDateTime,
+  fmtDuration,
+  fmtInt,
+  fmtNum,
+  fmtPct,
+  fmtRelative,
+  fmtScriptType,
+  fmtText,
+} from '../format.js';
+import { icon } from '../icons.js';
+import { statusBadge } from '../views.js';
+
+const PAGE_SIZE = 50;
+
+const STATUS_FILTERS = [
+  { value: '', label: '全部状态' },
+  { value: 'completed', label: '已完成' },
+  { value: 'aborted', label: '已中止' },
+  { value: 'failed', label: '失败' },
+  { value: 'interrupted', label: '已中断' },
+  { value: 'running', label: '运行中' },
+];
 
 export function historyPage(container, ctx) {
   const signal = ctx.signal;
   let destroyed = false;
-  const state = { limit: 50, offset: 0, total: 0, loading: false };
+  let runs = [];
+  let total = 0;
+  let loading = false;
+  let statusFilter = '';
+  let search = '';
 
   mount(
     container,
     html`
-      <div class="page history-page">
+      <div class="page page-history">
         <div class="page-head">
           <div>
-            <h1>历史记录</h1>
-            <p class="page-sub">所有已结束与正在进行的运行都保存在服务端，可按运行查看完整报告或导出 ZIP。</p>
+            <h1>历史</h1>
+            <p class="page-sub">所有运行记录、质量结论与报告入口。数据保存在本机数据目录。</p>
           </div>
           <div class="page-head-actions">
-            <button type="button" class="btn btn-ghost" id="btn-refresh-history">刷新</button>
-            <a class="btn btn-primary" href="#/">新建压测</a>
+            <a class="btn btn-primary" href="#/">${icon('plus', 16)} 新建压测</a>
+            <button type="button" class="btn btn-ghost" id="btn-history-refresh">${icon('refresh', 16)} 刷新</button>
           </div>
         </div>
+        <div class="history-summary" id="history-summary"></div>
         <section class="card">
-          <header class="card-head">
-            <h2>运行记录</h2>
-            <span class="card-head-hint" id="history-range"></span>
-          </header>
-          <div id="history-table"></div>
-          <footer class="pagination">
-            <span class="muted" id="page-info"></span>
-            <div class="page-buttons">
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-prev-page">上一页</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="btn-next-page">下一页</button>
+          <div class="filter-bar">
+            <div class="filter-field">
+              <label for="filter-status">状态</label>
+              <select id="filter-status">
+                ${STATUS_FILTERS.map((item) => html`<option value="${item.value}">${item.label}</option>`)}
+              </select>
             </div>
-          </footer>
+            <div class="filter-field">
+              <label for="filter-search">搜索</label>
+              <input type="search" id="filter-search" placeholder="运行名称 / 脚本名…" autocomplete="off">
+            </div>
+            <span class="muted" id="history-count"></span>
+          </div>
+        </section>
+        <section class="card" id="history-table-card">
+          <div id="history-table">${loadingMarkup()}</div>
+          <div class="load-more" id="history-load-more"></div>
         </section>
       </div>`,
   );
 
-  const tableHost = qs('#history-table', container);
-  const rangeHost = qs('#history-range', container);
-  const pageInfo = qs('#page-info', container);
-  const prevButton = qs('#btn-prev-page', container);
-  const nextButton = qs('#btn-next-page', container);
-  const refreshButton = qs('#btn-refresh-history', container);
+  bindControls();
+  load(true);
 
-  async function load() {
-    if (destroyed || state.loading) return;
-    state.loading = true;
-    showLoading(tableHost, '加载运行记录…');
+  function loadingMarkup() {
+    return html`<div class="state-box" role="status"><div class="spinner" aria-hidden="true"></div><p class="state-title">正在读取历史记录…</p></div>`;
+  }
+
+  function bindControls() {
+    const refresh = qs('#btn-history-refresh', container);
+    if (refresh) {
+      refresh.addEventListener('click', async () => {
+        setBusy(refresh, true, '刷新中…');
+        await load(true);
+        setBusy(refresh, false);
+      });
+    }
+    const status = qs('#filter-status', container);
+    if (status) {
+      status.addEventListener('change', () => {
+        statusFilter = status.value;
+        renderTable();
+      });
+    }
+    const searchInput = qs('#filter-search', container);
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        search = searchInput.value.trim().toLowerCase();
+        renderTable();
+      });
+    }
+  }
+
+  async function load(reset) {
+    if (loading) return;
+    loading = true;
     try {
-      const payload = await api.runs({ limit: state.limit, offset: state.offset }, { signal });
+      const payload = await api.runs({ limit: PAGE_SIZE, offset: reset ? 0 : runs.length }, { signal });
       if (destroyed || signal.aborted) return;
       const items = payload && Array.isArray(payload.items) ? payload.items : [];
-      state.total = payload && typeof payload.total === 'number' ? payload.total : items.length;
-      if (items.length === 0 && state.offset > 0) {
-        state.offset = Math.max(0, state.offset - state.limit);
-        state.loading = false;
-        await load();
-        return;
-      }
-      mount(tableHost, renderHistoryTable(items));
-      updateFooter(items.length);
+      runs = reset ? items : runs.concat(items);
+      total = payload && Number.isFinite(payload.total) ? payload.total : runs.length;
+      renderSummary();
+      renderTable();
     } catch (error) {
-      if (destroyed || (error && error.name === 'AbortError')) return;
-      showError(tableHost, error, load);
+      if (error && error.name === 'AbortError') return;
+      showError(qs('#history-table', container), error, () => load(true));
     } finally {
-      state.loading = false;
+      loading = false;
     }
   }
 
-  function updateFooter(count) {
-    const hasItems = count > 0;
-    const from = hasItems ? state.offset + 1 : 0;
-    const to = state.offset + count;
-    if (rangeHost) rangeHost.textContent = '共 ' + fmtInt(state.total) + ' 条运行';
-    if (pageInfo) {
-      pageInfo.textContent = hasItems ? '第 ' + from + ' – ' + to + ' 条，共 ' + state.total + ' 条' : '暂无记录';
-    }
-    if (prevButton) prevButton.disabled = state.offset <= 0 || !hasItems;
-    if (nextButton) nextButton.disabled = !hasItems || state.offset + state.limit >= state.total;
+  function filteredRuns() {
+    return runs.filter((row) => {
+      if (statusFilter && row.status !== statusFilter) return false;
+      if (search) {
+        const haystack = (String(row.name || '') + ' ' + String(row.script_name || '') + ' ' + String(row.run_id || '')).toLowerCase();
+        if (!haystack.includes(search)) return false;
+      }
+      return true;
+    });
   }
 
-  on(container, 'click', '[data-action="delete-run"]', async (event, target) => {
-    const id = target.getAttribute('data-id') || '';
-    const name = target.getAttribute('data-name') || id;
-    if (!id) return;
+  function renderSummary() {
+    const node = qs('#history-summary', container);
+    if (!node) return;
+    const completed = runs.filter((row) => row.status === 'completed').length;
+    const qpsValues = runs.map((row) => Number(row.qps)).filter((value) => Number.isFinite(value) && value > 0);
+    const avgQps = qpsValues.length ? qpsValues.reduce((sum, value) => sum + value, 0) / qpsValues.length : 0;
+    const latest = runs.length ? runs[0] : null;
+    const limited = runs.filter((row) => row.generator_limited).length;
+    node.innerHTML = String(
+      html`
+        <div class="summary-card"><div class="summary-label">运行总数</div><div class="summary-value">${fmtInt(total)}</div></div>
+        <div class="summary-card"><div class="summary-label">已完成</div><div class="summary-value">${fmtInt(completed)}</div></div>
+        <div class="summary-card"><div class="summary-label">平均 QPS</div><div class="summary-value">${fmtNum(avgQps, 1)}</div></div>
+        <div class="summary-card"><div class="summary-label">最近一次</div><div class="summary-value" style="font-size:13px">${latest ? fmtRelative(latest.started_at) : '—'}</div><div class="summary-label">${limited > 0 ? limited + ' 次生成端受限' : '质量正常'}</div></div>`,
+    );
+  }
+
+  function renderTable() {
+    const node = qs('#history-table', container);
+    const countNode = qs('#history-count', container);
+    if (!node) return;
+    const rows = filteredRuns();
+    if (countNode) countNode.textContent = '共 ' + fmtInt(total) + ' 条 · 当前显示 ' + fmtInt(rows.length) + ' 条';
+    if (rows.length === 0) {
+      node.innerHTML = String(
+        html`<div class="state-box state-empty">
+          <p class="state-title">${runs.length === 0 ? '还没有运行记录' : '没有匹配的运行记录'}</p>
+          <p class="state-detail">${runs.length === 0 ? '从「概览」启动一次压测后，结果会出现在这里。' : '尝试调整状态或搜索条件。'}</p>
+          ${runs.length === 0 ? html`<p><a class="btn btn-primary btn-sm" href="#/">新建压测</a></p>` : ''}
+        </div>`,
+      );
+      renderLoadMore(rows);
+      return;
+    }
+    node.innerHTML = String(
+      html`
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>开始时间</th>
+                <th>运行 / 脚本</th>
+                <th>状态</th>
+                <th class="num">VU</th>
+                <th class="num">时长</th>
+                <th class="num">QPS</th>
+                <th class="num">TPS</th>
+                <th class="num">失败率</th>
+                <th>质量</th>
+                <th class="actions-col">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rows.map((row) => {
+                const id = row.run_id || '';
+                const title = row.name || row.script_name || id || '未命名运行';
+                return html`
+                  <tr>
+                    <td class="nowrap" title="${fmtDateTime(row.started_at)}">${fmtDateTime(row.started_at)}<span class="row-sub">${fmtRelative(row.started_at)}</span></td>
+                    <td class="name-cell">
+                      <a class="table-link" href="#/report/${encodeURIComponent(id)}">${title}</a>
+                      <span class="row-sub">${fmtText(row.script_name, '未记录脚本')} · ${fmtScriptType(row.script_type)}</span>
+                    </td>
+                    <td>${statusBadge(row.status)}</td>
+                    <td class="num">${fmtInt(row.users)}</td>
+                    <td class="num">${fmtDuration(row.duration_seconds)}</td>
+                    <td class="num">${fmtNum(row.qps, 1)}</td>
+                    <td class="num">${fmtNum(row.tps, 1)}</td>
+                    <td class="num">${fmtPct(row.failure_rate)}</td>
+                    <td>${qualityBadge(row)}</td>
+                    <td class="actions-cell">
+                      <a class="btn btn-ghost btn-sm" href="#/report/${encodeURIComponent(id)}">报告</a>
+                      <a class="btn btn-ghost btn-sm" href="${exportUrl(id)}" download>导出</a>
+                      <button type="button" class="btn btn-danger-ghost btn-sm" data-delete-run="${id}" data-run-name="${title}">删除</button>
+                    </td>
+                  </tr>`;
+              })}
+            </tbody>
+          </table>
+        </div>`,
+    );
+    node.querySelectorAll('[data-delete-run]').forEach((button) => {
+      button.addEventListener('click', () => deleteRun(button.getAttribute('data-delete-run'), button.getAttribute('data-run-name') || ''));
+    });
+    renderLoadMore(rows);
+  }
+
+  function qualityBadge(row) {
+    if (row.generator_limited) return html`<span class="badge badge-warn">生成端受限</span>`;
+    const state = row.health_state;
+    const tone = state === 'critical' ? 'danger' : state === 'warn' ? 'warn' : state === 'ok' ? 'ok' : 'muted';
+    const label = state === 'critical' ? '临界' : state === 'warn' ? '警告' : state === 'ok' ? '健康' : '未知';
+    return html`<span class="badge badge-${tone}">${label}</span>`;
+  }
+
+  function renderLoadMore(rows) {
+    const node = qs('#history-load-more', container);
+    if (!node) return;
+    if (runs.length >= total || runs.length === 0) {
+      node.innerHTML = '';
+      return;
+    }
+    node.innerHTML = String(html`<button type="button" class="btn btn-ghost" id="btn-load-more">加载更多（${fmtInt(total - runs.length)} 条）</button>`);
+    const button = qs('#btn-load-more', container);
+    if (button) {
+      button.addEventListener('click', async () => {
+        setBusy(button, true, '加载中…');
+        await load(false);
+      });
+    }
+  }
+
+  async function deleteRun(id, name) {
     const ok = await confirmDialog({
       title: '删除运行记录',
-      message: '确定删除运行「' + name + '」及其报告吗？该操作不可撤销。',
+      message: '确定删除运行「' + (name || id) + '」吗？报告与数据文件将被移除，且不可恢复。',
       confirmText: '删除',
       danger: true,
     });
-    if (!ok || destroyed) return;
-    target.disabled = true;
+    if (!ok) return;
     try {
       await api.deleteRun(id, { signal });
-      showToast('已删除运行记录', 'success');
-      await load();
+      if (destroyed) return;
+      showToast('运行记录已删除', 'success');
+      runs = runs.filter((row) => row.run_id !== id);
+      total = Math.max(0, total - 1);
+      renderSummary();
+      renderTable();
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      target.disabled = false;
       showToast('删除失败：' + (error.message || '未知错误'), 'error');
     }
-  });
-
-  if (prevButton) {
-    prevButton.addEventListener('click', () => {
-      if (state.offset <= 0) return;
-      state.offset = Math.max(0, state.offset - state.limit);
-      load();
-    });
   }
-  if (nextButton) {
-    nextButton.addEventListener('click', () => {
-      if (state.offset + state.limit >= state.total) return;
-      state.offset += state.limit;
-      load();
-    });
-  }
-  if (refreshButton) {
-    refreshButton.addEventListener('click', async () => {
-      setBusy(refreshButton, true, '刷新中…');
-      await load();
-      setBusy(refreshButton, false);
-    });
-  }
-
-  load();
 
   return () => {
     destroyed = true;

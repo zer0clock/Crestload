@@ -201,3 +201,54 @@ go test -race ./internal/metrics ./internal/health ./internal/platform
 ```
 
 无 C 编译器时可退化为不带 `-race` 的 `go test ./internal/metrics ./internal/health ./internal/platform`。
+
+
+## 8. 压测机系统指标（v1.1，internal/hostmon）
+
+hostmon 是服务常驻的独立采样器，与某次 run 解耦；每 1s 采样一次，保留 900 个
+SystemPoint（15 分钟）。它只做监控，不进入 HTTP 请求热路径。
+
+| 指标 | 单位 | 来源/口径 |
+|---|---|---|
+| system CPU | 0..1 | cpu.Times 前后差分：busy=total-idle-iowait；总 CPU 与 per-core 均计算 |
+| 内存 used/available | MB、0..1 | mem.VirtualMemory；used_percent=used/total |
+| swap | MB、0..1 | mem.SwapMemory |
+| load avg | 数值 | Unix load.Avg；Windows 不提供，Available=false |
+| 磁盘使用 | MB、0..1 | disk.Partitions(false)+disk.Usage；每 5s 刷新；DataDir 所在卷单独标记 |
+| 磁盘 IO | MB/s、IOPS | disk.IOCounters 累计值差分；按设备 top-N；分区可能重复计数，best effort |
+| 网络 IO | MB/s、pps | net.IOCounters(true) 累计值差分；包含 loopback |
+| 进程 RSS/heap/goroutine | MB/个 | platform.RSSMB + runtime/metrics |
+| 进程 IO/线程/句柄 | MB/s、个 | gopsutil/process；平台不支持时 Available=false |
+| 主机信息 | — | host.Info/cpu.Info：OS、内核、CPU 型号、逻辑核、内存总量、uptime |
+
+### 单位与可用性
+
+- 百分比统一为 0..1，UI 展示时换算为 0..100%。
+- 内存/磁盘容量使用 MiB（字段名 MB，按 1024² 计算）。
+- 不可用指标一律 available=false 并显示 N/A，不用 0 伪装。
+- 首样本 CPU/IO 只有差分基线，available=false，UI 显示“预热中”。
+- 计数器回绕/重置：本秒速率记 0，不出现负值。
+
+### 运行序列与快照
+
+- SeriesPoint.System 携带每秒紧凑标量；
+- Snapshot.Generator.System 携带当前完整快照（含设备/网卡数组）；
+- /api/v1/host 返回当前完整快照 + 最近 N 秒 SystemPoint；
+- run SSE 的 event: point 每秒携带一个 SeriesPoint；完整 snapshot 仍负责表格。
+
+### 主机健康与结果质量
+
+hostmon 内部阈值（当前不可配置）：
+
+- 内存 used_percent ≥0.90 → warn；≥0.96 → critical
+- 数据盘 UsedPercent ≥0.90 → warn；≥0.95 → critical
+- 系统 CPU 高不单独判 critical（压测时高 CPU 是预期）
+
+规则：
+
+- SystemSnapshot.Health 是主机系统级状态；GeneratorSnapshot.State 仍是 gostress
+  进程级状态（CPU/GC/调度）。
+- 运行结束若主机为 critical：Quality.GeneratorLimited=true，并写入人类可读 note；
+  warn 只写 note。
+- 整机指标包含压测机上的被测服务/其他进程；本地压测时要结合 process CPU 解读。
+- 旧报告没有 system 字段时，UI 显示旧版本无数据，不参与质量判定。

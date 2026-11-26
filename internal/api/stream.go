@@ -57,6 +57,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 			switch ev.Type {
 			case "snapshot":
 				data = ev.Snapshot
+			case "point":
+				data = ev.Point
 			case "state":
 				data = map[string]any{"status": ev.Status, "message": ev.Message}
 			case "done":

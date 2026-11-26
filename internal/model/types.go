@@ -211,31 +211,33 @@ type HealthEvent struct {
 
 // GeneratorSnapshot is the load-generator health state shown in the UI.
 type GeneratorSnapshot struct {
-	State      HealthState   `json:"state"`
-	CPU        float64       `json:"cpu"`
-	GCCPU      float64       `json:"gc_cpu"`
-	SchedP99MS float64       `json:"sched_p99_ms"`
-	Goroutines int64         `json:"goroutines"`
-	HeapMB     float64       `json:"heap_mb"`
-	RSSMB      float64       `json:"rss_mb"`
-	Events     []HealthEvent `json:"events,omitempty"`
+	State      HealthState     `json:"state"`
+	CPU        float64         `json:"cpu"`
+	GCCPU      float64         `json:"gc_cpu"`
+	SchedP99MS float64         `json:"sched_p99_ms"`
+	Goroutines int64           `json:"goroutines"`
+	HeapMB     float64         `json:"heap_mb"`
+	RSSMB      float64         `json:"rss_mb"`
+	System     *SystemSnapshot `json:"system,omitempty"`
+	Events     []HealthEvent   `json:"events,omitempty"`
 }
 
 // SeriesPoint is one second of aggregated time-series data.
 type SeriesPoint struct {
-	T                int     `json:"t"`
-	QPS              float64 `json:"qps"`
-	QPSuccess        float64 `json:"qps_success"`
-	TPS              float64 `json:"tps"`
-	TPSSuccess       float64 `json:"tps_success"`
-	TargetErrors     int64   `json:"target_errors"`
-	GeneratorErrors  int64   `json:"generator_errors"`
-	P95RequestMS     float64 `json:"p95_request_ms"`
-	P95TransactionMS float64 `json:"p95_transaction_ms"`
-	Users            int     `json:"users"`
-	CPU              float64 `json:"cpu"`
-	GCCPU            float64 `json:"gc_cpu"`
-	SchedP99MS       float64 `json:"sched_p99_ms"`
+	T                int          `json:"t"`
+	QPS              float64      `json:"qps"`
+	QPSuccess        float64      `json:"qps_success"`
+	TPS              float64      `json:"tps"`
+	TPSSuccess       float64      `json:"tps_success"`
+	TargetErrors     int64        `json:"target_errors"`
+	GeneratorErrors  int64        `json:"generator_errors"`
+	P95RequestMS     float64      `json:"p95_request_ms"`
+	P95TransactionMS float64      `json:"p95_transaction_ms"`
+	Users            int          `json:"users"`
+	CPU              float64      `json:"cpu"`
+	GCCPU            float64      `json:"gc_cpu"`
+	SchedP99MS       float64      `json:"sched_p99_ms"`
+	System           *SystemPoint `json:"system,omitempty"`
 }
 
 // ErrorStat aggregates one class of error.
@@ -314,6 +316,10 @@ type Environment struct {
 	GostressVersion string            `json:"gostress_version"`
 	StartedAt       time.Time         `json:"started_at"`
 	Limits          map[string]string `json:"limits,omitempty"`
+	CPUModel        string            `json:"cpu_model,omitempty"`
+	MemoryTotalMB   float64           `json:"memory_total_mb,omitempty"`
+	KernelVersion   string            `json:"kernel_version,omitempty"`
+	UptimeSeconds   uint64            `json:"uptime_seconds,omitempty"`
 }
 
 // Report is the persisted, self-contained result document.

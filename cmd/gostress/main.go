@@ -25,6 +25,7 @@ import (
 	"gostress/internal/control"
 	"gostress/internal/engine"
 	"gostress/internal/health"
+	"gostress/internal/hostmon"
 	"gostress/internal/metrics"
 	"gostress/internal/model"
 	gostressruntime "gostress/internal/runtime"
@@ -103,7 +104,11 @@ func logger(level string) *slog.Logger {
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: l}))
 }
 
-func newManager(st *store.Store, log *slog.Logger) (*control.Manager, error) {
+func newManager(st *store.Store, log *slog.Logger, host *hostmon.Sampler) (*control.Manager, error) {
+	var hostFn func() (model.SystemSnapshot, bool)
+	if host != nil {
+		hostFn = host.Current
+	}
 	return control.New(control.Deps{
 		Store: st,
 		NewCollector: func(o control.CollectorOptions) control.Collector {
@@ -115,23 +120,60 @@ func newManager(st *store.Store, log *slog.Logger) (*control.Manager, error) {
 		NewHealth: func(o control.HealthOptions) control.HealthMonitor {
 			return health.New(health.Config{Thresholds: o.Thresholds, CPUs: goruntime.NumCPU()})
 		},
-		Preflight:   health.Preflight,
-		Environment: health.Environment,
+		Preflight: func(cfg model.RunConfig, dataDir string) []model.PreflightWarning {
+			warnings := health.Preflight(cfg, dataDir)
+			warnings = append(warnings, hostmon.Preflight(dataDir)...)
+			return warnings
+		},
+		Environment: func() model.Environment { return hostEnvironment(host) },
+		Host:        hostFn,
 		Logger:      log,
 	})
+}
+
+// hostEnvironment merges static host information into the report environment.
+func hostEnvironment(host *hostmon.Sampler) model.Environment {
+	env := health.Environment()
+	if host == nil {
+		return env
+	}
+	info := host.StaticInfo()
+	if info.CPUModel != "" {
+		env.CPUModel = info.CPUModel
+	}
+	if info.MemoryTotalMB > 0 {
+		env.MemoryTotalMB = info.MemoryTotalMB
+	}
+	if info.KernelVersion != "" {
+		env.KernelVersion = info.KernelVersion
+	}
+	if info.UptimeSeconds > 0 {
+		env.UptimeSeconds = info.UptimeSeconds
+	}
+	return env
 }
 
 func compileScript(script model.Script, cfg model.RunConfig) (control.Runtime, error) {
 	return gostressruntime.Compile(script, cfg, os.Getenv)
 }
 
-func systemInfo() api.SystemInfo {
-	env := health.Environment()
-	return api.SystemInfo{
+func systemInfo(host *hostmon.Sampler) api.SystemInfo {
+	env := hostEnvironment(host)
+	info := api.SystemInfo{
 		Hostname: env.Hostname, OS: env.OS, Arch: env.Arch, CPUs: env.CPUs,
-		GoVersion: env.GoVersion, Limits: env.Limits,
-		Defaults: model.DefaultRunConfig(),
+		MemoryMB: uint64(env.MemoryTotalMB), GoVersion: env.GoVersion, Limits: env.Limits,
+		Defaults: model.DefaultRunConfig(), CPUModel: env.CPUModel, UptimeSeconds: env.UptimeSeconds,
 	}
+	if host != nil {
+		static := host.StaticInfo()
+		if info.MemoryMB == 0 {
+			info.MemoryMB = uint64(static.MemoryTotalMB)
+		}
+		if info.CPUModel == "" {
+			info.CPUModel = static.CPUModel
+		}
+	}
+	return info
 }
 
 func cmdServe(args []string) error {
@@ -154,17 +196,23 @@ func cmdServe(args []string) error {
 	if ids, err := st.RecoverInterrupted(time.Now().UTC()); err == nil && len(ids) > 0 {
 		log.Warn("marked interrupted runs", "runs", ids)
 	}
-	mgr, err := newManager(st, log)
+	host := hostmon.New(hostmon.Options{DataDir: *dataDir, Logger: log})
+	host.Start(context.Background())
+	defer host.Close()
+	mgr, err := newManager(st, log, host)
 	if err != nil {
 		return err
 	}
 	srv, err := api.New(api.Options{
 		Manager: mgr, Store: st, Validate: gostressruntime.Validate,
 		Compile: compileScript, System: func() api.SystemInfo {
-			info := systemInfo()
-			info.Preflight = health.Preflight(model.DefaultRunConfig(), *dataDir)
+			info := systemInfo(host)
+			info.Preflight = append(health.Preflight(model.DefaultRunConfig(), *dataDir), hostmon.Preflight(*dataDir)...)
 			return info
-		}, Logger: log, MaxScriptBytes: 2 << 20,
+		},
+		Environment: func() model.Environment { return hostEnvironment(host) },
+		Host:        host,
+		Logger:      log, MaxScriptBytes: 2 << 20,
 	})
 	if err != nil {
 		return err
@@ -348,11 +396,14 @@ func cmdRun(args []string) error {
 	if err != nil {
 		return err
 	}
-	mgr, err := newManager(st, log)
+	host := hostmon.New(hostmon.Options{DataDir: *dataDir, Logger: log})
+	host.Start(context.Background())
+	defer host.Close()
+	mgr, err := newManager(st, log, host)
 	if err != nil {
 		return err
 	}
-	warnings := health.Preflight(cfg, *dataDir)
+	warnings := append(health.Preflight(cfg, *dataDir), hostmon.Preflight(*dataDir)...)
 	for _, w := range warnings {
 		if w.Level == "warn" || w.Level == "critical" {
 			fmt.Fprintln(os.Stderr, "preflight:", w.Message)
@@ -407,6 +458,10 @@ func printSnapshot(s model.Snapshot) {
 	fmt.Printf("[%6.1fs] users=%d qps=%7.1f tps=%7.1f fail=%5.2f%% p95=%.1fms health=%s\n",
 		s.ElapsedSeconds, s.Users.Active, s.QPS.Current, s.TPS.Current, s.QPS.FailureRate*100,
 		s.Latency.Request.P95MS, s.Generator.State)
+	if sys := s.Generator.System; sys != nil {
+		fmt.Printf(" host: cpu=%.0f%% mem=%.0f%%", sys.CPU.Total*100, sys.Memory.UsedPercent*100)
+	}
+	fmt.Println()
 }
 
 func printFinal(report model.Report) {
@@ -421,6 +476,14 @@ func printFinal(report model.Report) {
 	fmt.Printf("generator: state=%s limited=%v cpu=%.0f%% gc=%.1f%% sched_p99=%.2fms\n",
 		report.Generator.State, report.Quality.GeneratorLimited, report.Generator.CPU*100,
 		report.Generator.GCCPU*100, report.Generator.SchedP99MS)
+	if sys := report.Generator.System; sys != nil {
+		fmt.Printf("host: state=%s cpu=%.0f%% mem=%.0f%% (used %.0f/%.0f MB) disk=%.0f%% disk_io=%.1f/%.1f MB/s net=%.1f/%.1f MB/s\n",
+			sys.Health, sys.CPU.Total*100, sys.Memory.UsedPercent*100, sys.Memory.UsedMB, sys.Memory.TotalMB,
+			sys.DataDisk.UsedPercent*100, sys.DiskIO.ReadMBps, sys.DiskIO.WriteMBps, sys.NetIO.RecvMBps, sys.NetIO.SendMBps)
+		for _, warning := range sys.Warnings {
+			fmt.Println("host warning:", warning)
+		}
+	}
 	for _, note := range report.Quality.Notes {
 		fmt.Println("note:", note)
 	}
@@ -518,6 +581,9 @@ flows:
 	})
 	monitor := health.New(health.Config{CPUs: goruntime.NumCPU()})
 	log := logger("error")
+	host := hostmon.New(hostmon.Options{DataDir: ".", Logger: log})
+	host.Start(context.Background())
+	defer host.Close()
 	eng, err := engine.New(engine.Config{
 		RunID: "selftest", RunName: "selftest", RunConfig: cfg,
 		Factory:  engine.NewYAMLFactory(scn, cfg, os.Getenv, "selftest", target.URL),
@@ -527,7 +593,11 @@ flows:
 		return err
 	}
 	var lastGen atomic.Value
-	lastGen.Store(monitor.Sample(time.Now().UTC()))
+	initialGen := monitor.Sample(time.Now().UTC())
+	if sys, ok := host.Current(); ok {
+		initialGen.System = &sys
+	}
+	lastGen.Store(initialGen)
 	tickDone := make(chan struct{})
 	go func() {
 		ticker := time.NewTicker(time.Second)
@@ -536,6 +606,9 @@ flows:
 			select {
 			case now := <-ticker.C:
 				sample := monitor.Sample(now)
+				if sys, ok := host.Current(); ok {
+					sample.System = &sys
+				}
 				lastGen.Store(sample)
 				collector.Tick(now, sample)
 			case <-tickDone:
@@ -551,6 +624,9 @@ flows:
 	latest := monitor.Current()
 	gen.State = latest.State
 	gen.Events = latest.Events
+	if sys, ok := host.Current(); ok {
+		gen.System = &sys
+	}
 	collector.Tick(now, gen)
 	report := collector.FinalSnapshot(now)
 	report.RunID = "selftest"
@@ -565,7 +641,7 @@ flows:
 	if runErr != nil {
 		report.Status = model.RunStatusFailed
 	}
-	finalReport := model.Report{SchemaVersion: 1, Environment: health.Environment(), Snapshot: report}
+	finalReport := model.Report{SchemaVersion: 1, Environment: hostEnvironment(host), Snapshot: report}
 	if *asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")

@@ -1,4 +1,4 @@
-// Shared pure HTML renderers (badges + data tables). Every value that comes
+// Shared pure HTML renderers for badges and data tables. Every value coming
 // from the API is interpolated through the escaping html template.
 
 import { html } from './format.js';
@@ -6,14 +6,13 @@ import {
   calcFailureRate,
   fmtBytes,
   fmtDateTime,
-  fmtDuration,
   fmtHealth,
   fmtInt,
+  fmtMB,
   fmtMs,
-  fmtNum,
   fmtPct,
+  fmtPctShort,
   fmtRate,
-  fmtRelative,
   fmtScriptType,
   fmtShortHash,
   fmtSide,
@@ -22,14 +21,13 @@ import {
   healthTone,
   statusTone,
 } from './format.js';
-import { exportUrl } from './api.js';
 
 export function statusBadge(status) {
-  return html`<span class="badge badge-${statusTone(status)}">${fmtStatus(status)}</span>`;
+  return html`<span class="badge badge-${statusTone(status)}"><span class="badge-dot" aria-hidden="true"></span>${fmtStatus(status)}</span>`;
 }
 
 export function healthBadge(state) {
-  return html`<span class="badge badge-${healthTone(state)}">${fmtHealth(state)}</span>`;
+  return html`<span class="badge badge-${healthTone(state)}"><span class="badge-dot" aria-hidden="true"></span>${fmtHealth(state)}</span>`;
 }
 
 export function typeBadge(type) {
@@ -48,11 +46,11 @@ export function qualityBadge(item) {
 }
 
 export function emptyInline(message) {
-  return html`<div class="empty-inline">${message}`;
+  return html`<div class="empty-inline">${message}</div>`;
 }
 
-function requestNameCell(row) {
-  return html`<td class="name-cell"><span class="mono">${fmtText(row.name)}</span></td>`;
+export function monoCell(value) {
+  return html`<span class="mono">${fmtText(value)}</span>`;
 }
 
 /** Per-request statistics table. */
@@ -83,7 +81,7 @@ export function renderRequestsTable(requests) {
           ${rows.map(
             (row) => html`
               <tr>
-                ${requestNameCell(row)}
+                <td class="name-cell">${monoCell(row.name)}</td>
                 <td class="num">${fmtInt(row.total)}</td>
                 <td class="num">${fmtInt(row.success)}</td>
                 <td class="num">${fmtInt(row.target_errors)}</td>
@@ -130,7 +128,7 @@ export function renderTransactionsTable(transactions) {
           ${rows.map(
             (row) => html`
               <tr>
-                <td class="name-cell"><span class="mono">${fmtText(row.name)}</span></td>
+                <td class="name-cell">${monoCell(row.name)}</td>
                 <td class="num">${fmtInt(row.total)}</td>
                 <td class="num">${fmtInt(row.success)}</td>
                 <td class="num">${fmtInt(row.target_errors)}</td>
@@ -149,7 +147,7 @@ export function renderTransactionsTable(transactions) {
     </div>`;
 }
 
-/** Aggregated errors table (class/side/count/message/sample). */
+/** Aggregated errors table. */
 export function renderErrorsTable(errors) {
   const rows = Array.isArray(errors) ? errors : [];
   if (rows.length === 0) return emptyInline('没有记录到错误');
@@ -171,7 +169,7 @@ export function renderErrorsTable(errors) {
           ${rows.map(
             (row) => html`
               <tr>
-                <td><span class="mono">${fmtText(row.class)}</span></td>
+                <td>${monoCell(row.class)}</td>
                 <td>${fmtSide(row.side)}</td>
                 <td class="num">${fmtInt(row.count)}</td>
                 <td class="nowrap">${fmtDateTime(row.first_seen)}</td>
@@ -191,107 +189,87 @@ export function renderErrorsTable(errors) {
     </div>`;
 }
 
-/** Script management table. */
-export function renderScriptsTable(scripts) {
-  const rows = Array.isArray(scripts) ? scripts : [];
-  if (rows.length === 0) {
-    return emptyInline('还没有脚本，点击右上角「新建脚本」或载入内置示例。');
-  }
+/** Generator + host health tab for a run. */
+export function renderHealthTab(snapshot) {
+  const generator = (snapshot && snapshot.generator) || {};
+  const system = generator.system || null;
+  const quality = (snapshot && snapshot.quality) || {};
+  const events = Array.isArray(generator.events) ? generator.events : [];
+  const notes = Array.isArray(quality.notes) ? quality.notes : [];
+  const warnings = system && Array.isArray(system.warnings) ? system.warnings : [];
+
   return html`
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>名称</th>
-            <th>类型</th>
-            <th class="num">大小</th>
-            <th>更新时间</th>
-            <th>哈希</th>
-            <th class="actions-col">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map(
-            (row) => html`
-              <tr>
-                <td class="name-cell">
-                  <a class="table-link" href="#/scripts/${encodeURIComponent(row.id)}">${fmtText(row.name)}</a>
-                  <span class="row-sub mono">${fmtShortHash(row.id, 10)}</span>
-                </td>
-                <td>${typeBadge(row.type)}</td>
-                <td class="num">${fmtBytes(row.size)}</td>
-                <td class="nowrap" title="${fmtDateTime(row.updated_at)}">${fmtRelative(row.updated_at)}</td>
-                <td><span class="mono muted" title="${fmtText(row.hash)}">${fmtShortHash(row.hash)}</span></td>
-                <td class="actions-cell">
-                  <a class="btn btn-ghost btn-sm" href="#/scripts/${encodeURIComponent(row.id)}">编辑</a>
-                  <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete-script" data-id="${row.id}" data-name="${row.name}">删除</button>
-                </td>
-              </tr>`,
-          )}
-        </tbody>
-      </table>
+    <div class="health-grid">
+      <section class="health-block">
+        <h3>生成端健康</h3>
+        <dl class="kv-list">
+          <div class="kv-row"><dt>状态</dt><dd>${healthBadge(generator.state)}</dd></div>
+          <div class="kv-row"><dt>进程 CPU</dt><dd class="mono">${fmtPctShort(generator.cpu)}</dd></div>
+          <div class="kv-row"><dt>GC CPU</dt><dd class="mono">${fmtPctShort(generator.gc_cpu)}</dd></div>
+          <div class="kv-row"><dt>调度 P99</dt><dd class="mono">${fmtMs(generator.sched_p99_ms)}</dd></div>
+          <div class="kv-row"><dt>Goroutine</dt><dd class="mono">${fmtInt(generator.goroutines)}</dd></div>
+          <div class="kv-row"><dt>Heap</dt><dd class="mono">${fmtMB(generator.heap_mb)}</dd></div>
+          <div class="kv-row"><dt>RSS</dt><dd class="mono">${fmtMB(generator.rss_mb)}</dd></div>
+        </dl>
+      </section>
+      <section class="health-block">
+        <h3>压测机健康</h3>
+        ${
+          system
+            ? html`
+              <dl class="kv-list">
+                <div class="kv-row"><dt>状态</dt><dd>${healthBadge(system.health)}</dd></div>
+                <div class="kv-row"><dt>CPU</dt><dd class="mono">${fmtPctShort(system.cpu && system.cpu.total)}</dd></div>
+                <div class="kv-row"><dt>内存</dt><dd class="mono">${fmtPctShort(system.memory && system.memory.used_percent)}</dd></div>
+                <div class="kv-row"><dt>数据盘</dt><dd class="mono">${fmtPctShort(system.data_disk && system.data_disk.used_percent)}</dd></div>
+                <div class="kv-row"><dt>进程 RSS</dt><dd class="mono">${fmtMB(system.process && system.process.rss_mb)}</dd></div>
+                <div class="kv-row"><dt>进程 Heap</dt><dd class="mono">${fmtMB(system.process && system.process.heap_mb)}</dd></div>
+                <div class="kv-row"><dt>Goroutine</dt><dd class="mono">${fmtInt(system.process && system.process.goroutines)}</dd></div>
+              </dl>`
+            : html`<p class="empty-inline">旧版本无压测机数据</p>`
+        }
+      </section>
+      <section class="health-block health-block-wide">
+        <h3>质量结论</h3>
+        <div class="quality-line">
+          ${healthBadge(quality.health_state)}
+          ${quality.generator_limited ? html`<span class="badge badge-warn">生成端受限</span>` : ''}
+        </div>
+        ${notes.length ? html`<ul class="note-list">${notes.map((note) => html`<li>${note}</li>`)}</ul>` : html`<p class="muted">无质量提示</p>`}
+        ${warnings.length ? html`<ul class="note-list note-list-warn">${warnings.map((warning) => html`<li>${warning}</li>`)}</ul>` : ''}
+      </section>
+      <section class="health-block health-block-wide">
+        <h3>健康事件</h3>
+        ${
+          events.length === 0
+            ? emptyInline('暂无健康事件')
+            : html`
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead><tr><th>时间</th><th>状态</th><th>原因</th><th>指标</th></tr></thead>
+                  <tbody>
+                    ${events.map(
+                      (event) => html`
+                        <tr>
+                          <td class="nowrap">${fmtDateTime(event.at)}</td>
+                          <td>${healthBadge(event.state)}</td>
+                          <td class="name-cell">${fmtText(event.reason)}</td>
+                          <td class="mono">${formatEventMetrics(event.metrics)}</td>
+                        </tr>`,
+                    )}
+                  </tbody>
+                </table>
+              </div>`
+        }
+      </section>
     </div>`;
 }
 
-/** History run table. */
-export function renderHistoryTable(runs) {
-  const rows = Array.isArray(runs) ? runs : [];
-  if (rows.length === 0) {
-    return html`
-      <div class="state-box state-empty">
-        <p class="state-title">还没有运行记录</p>
-        <p class="state-detail">从「压测配置」启动一次压测后，结果会出现在这里。</p>
-        <p><a class="btn btn-primary btn-sm" href="#/">新建压测</a></p>
-      </div>`;
-  }
-  return html`
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead>
-          <tr>
-            <th>开始时间</th>
-            <th>运行 / 场景</th>
-            <th>状态</th>
-            <th class="num">VU</th>
-            <th class="num">时长</th>
-            <th class="num">QPS</th>
-            <th class="num">TPS</th>
-            <th class="num">失败率</th>
-            <th>质量</th>
-            <th class="actions-col">操作</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${rows.map((row) => {
-            const title = row.name || row.script_name || row.run_id || '未命名运行';
-            const id = row.run_id || '';
-            return html`
-              <tr>
-                <td class="nowrap" title="${fmtDateTime(row.started_at)}">
-                  ${fmtDateTime(row.started_at)}
-                  <span class="row-sub">${fmtRelative(row.started_at)}</span>
-                </td>
-                <td class="name-cell">
-                  <a class="table-link" href="#/report/${encodeURIComponent(id)}">${title}</a>
-                  <span class="row-sub">${fmtText(row.script_name, '未记录脚本')} · ${fmtScriptType(row.script_type)}</span>
-                </td>
-                <td>${statusBadge(row.status)}</td>
-                <td class="num">${fmtInt(row.users)}</td>
-                <td class="num">${fmtDuration(row.duration_seconds)}</td>
-                <td class="num">${fmtRate(row.qps)}</td>
-                <td class="num">${fmtRate(row.tps)}</td>
-                <td class="num">${fmtPct(row.failure_rate)}</td>
-                <td>${qualityBadge(row)}</td>
-                <td class="actions-cell">
-                  <a class="btn btn-ghost btn-sm" href="#/report/${encodeURIComponent(id)}">报告</a>
-                  <a class="btn btn-ghost btn-sm" href="${exportUrl(id)}" download>导出</a>
-                  <button type="button" class="btn btn-danger-ghost btn-sm" data-action="delete-run" data-id="${id}" data-name="${title}">删除</button>
-                </td>
-              </tr>`;
-          })}
-        </tbody>
-      </table>
-    </div>`;
+function formatEventMetrics(metrics) {
+  if (!metrics || typeof metrics !== 'object') return '—';
+  return Object.entries(metrics)
+    .map(([key, value]) => key + '=' + (Number.isFinite(Number(value)) ? Number(value).toFixed(2) : String(value)))
+    .join(' · ');
 }
 
 /** Simple key/value definition list (safe for API data). */
@@ -299,7 +277,7 @@ export function renderDefinitionList(pairs, options = {}) {
   const items = (Array.isArray(pairs) ? pairs : []).filter((pair) => pair);
   if (items.length === 0) return emptyInline(options.emptyText || '暂无数据');
   return html`
-    <dl class="kv-list">
+    <dl class="kv-list ${options.compact ? 'compact' : ''}">
       ${items.map(
         (pair) => html`
           <div class="kv-row">
@@ -309,3 +287,5 @@ export function renderDefinitionList(pairs, options = {}) {
       )}
     </dl>`;
 }
+
+export { fmtShortHash };

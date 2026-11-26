@@ -95,3 +95,47 @@ func TestManagerShutdownActiveRun(t *testing.T) {
 		t.Fatalf("shutdown status = %s", report.Status)
 	}
 }
+
+func TestManagerSystemMetricsAndPointEvents(t *testing.T) {
+	mgr, _ := newTestManager(t)
+	cfg := model.DefaultRunConfig()
+	cfg.Users = 2
+	cfg.SpawnRate = 100
+	cfg.DurationSeconds = 1
+	cfg.Normalize()
+	snap, err := mgr.Start(context.Background(), cfg, model.Script{Name: "test", Type: model.ScriptTypeYAML, Content: "version: 1"}, fakeRuntime{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.Generator.System == nil {
+		t.Fatal("initial snapshot has no system metrics")
+	}
+	ch, unsub, err := mgr.Subscribe(snap.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsub()
+	deadline := time.After(3 * time.Second)
+	gotPoint := false
+	for !gotPoint {
+		select {
+		case ev := <-ch:
+			if ev.Type == "point" && ev.Point != nil {
+				gotPoint = true
+			}
+		case <-deadline:
+			t.Fatal("no realtime point event with system metrics")
+		}
+	}
+	waitInactive(t, mgr, 5*time.Second)
+	report, err := mgr.Report(snap.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if report.Generator.System == nil {
+		t.Fatal("final report has no system metrics")
+	}
+	if report.Generator.System.Memory.TotalMB != 16000 {
+		t.Fatalf("system memory = %+v", report.Generator.System.Memory)
+	}
+}

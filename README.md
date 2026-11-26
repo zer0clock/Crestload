@@ -2,6 +2,10 @@
 
 **Go 单机高性能 HTTP 压测工具**：Locust 式的使用体验，复杂事务、QPS/TPS 分离、Web 配置与脚本导入，并内置“压测机自身健康监控”，避免把压测机瓶颈误判为服务端瓶颈。
 
+![概览](docs/screenshots/home-dark.png)
+
+![压测机监控](docs/screenshots/host-dark.png)
+
 ---
 
 ## 功能
@@ -13,6 +17,7 @@
   - Starlark 脚本：条件、循环、加权任务、VU 生命周期钩子、Token/Cookie 会话。
 - **QPS / TPS 分离**：HTTP 请求吞吐与业务事务吞吐分别统计；成功/失败/生成端错误分别计数。
 - **压测机可信度**：
+  - 系统级监控：整机 CPU/每核、内存/swap、磁盘使用量与读写 IO、网络收/发、load average、进程 RSS/heap/goroutine/IO。
   - 运行时监控进程 CPU、GC 占比、调度延迟 P99、goroutine、堆/RSS。
   - 饱和时标记 generator_limited，看板红色横幅，报告明确提示结果不能用于判定服务端极限。
   - 预检：端口/句柄预算、DNS、数据目录、平台限制。
@@ -87,6 +92,7 @@ Starlark 示例：
 | #/ | 压测配置：脚本、base_url、users/spawn_rate/duration、高级 HTTP、变量、seed |
 | #/scripts | 脚本管理：列表、编辑（行号）、上传、校验、示例、删除 |
 | #/runs/{id} | 实时看板：QPS/TPS 分卡、P95/P99、请求/事务/错误表、5 张 SVG 图、健康横幅、停止/中止 |
+| #/host | 压测机系统监控：CPU/内存/磁盘/网络/IO/进程，1m/5m/15m 趋势，无需启动压测 |
 | #/history | 历史记录、报告、导出 ZIP、删除 |
 | #/report/{id} | 结束报告：图表、表格、配置、环境、健康事件 |
 
@@ -110,7 +116,8 @@ internal/engine       VU、spawner、HTTP、YAML 执行器、事务
 internal/scenario     YAML IR/解析/校验/模板/断言
 internal/script       Starlark 运行时
 internal/metrics      计数、HDR、1s 序列、快照
-internal/health       runtime/metrics 健康监控、预检
+internal/health       runtime/metrics 进程健康监控、预检
+internal/hostmon      系统级 CPU/内存/磁盘/网络/IO 采样、主机健康、预检
 internal/platform     Windows/Unix 资源上限
 internal/store        脚本与运行记录文件存储
 internal/runtime      YAML/Starlark 编译适配
@@ -130,6 +137,8 @@ docs/                 场景/脚本/指标/API/运维/基准文档
 - [性能基线](docs/benchmarks.md)
 - [内部包契约](docs/internal-contracts.md)
 - [v1 验收记录](docs/acceptance.md)
+- [v1.1 UI 设计说明](docs/ui-design.md)
+- [v1.1 内部与前端契约](docs/v1.1-contract.md)
 
 ## 测试与质量
 

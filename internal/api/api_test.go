@@ -43,6 +43,21 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatal(err)
 	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	now := time.Now().UTC()
+	host := &fakeHostMonitor{
+		current: model.SystemSnapshot{
+			SampledAt: now,
+			Health:    model.HealthOK,
+			CPU:       model.SystemCPU{Total: 0.25, Available: true, PerCore: []float64{0.2, 0.3}},
+			Memory:    model.SystemMemory{TotalMB: 16384, UsedMB: 8192, AvailableMB: 8192, UsedPercent: 0.5, Available: true},
+			DataDisk:  model.DiskUsage{Mount: "C:", TotalMB: 100000, UsedMB: 50000, FreeMB: 50000, UsedPercent: 0.5},
+			DiskIO:    model.DiskIOStats{Available: true, ReadMBps: 2.5, WriteMBps: 1.5},
+			NetIO:     model.NetIOStats{Available: true, RecvMBps: 1.2, SendMBps: 2.3},
+			Process:   model.ProcessStats{RSSMB: 200, HeapMB: 80, Goroutines: 500},
+		},
+		series: []model.SystemPoint{{T: now.Unix(), SystemCPU: 0.25, MemoryUsedPercent: 0.5}},
+		ch:     make(chan model.SystemSnapshot, 1),
+	}
 	mgr, err := control.New(control.Deps{
 		Store: st,
 		NewCollector: func(o control.CollectorOptions) control.Collector {
@@ -56,6 +71,7 @@ func newTestEnv(t *testing.T) *testEnv {
 		},
 		Preflight:    health.Preflight,
 		Environment:  health.Environment,
+		Host:         host.Current,
 		Logger:       log,
 		TickInterval: 100 * time.Millisecond,
 	})
@@ -69,9 +85,11 @@ func newTestEnv(t *testing.T) *testEnv {
 		Manager: mgr, Store: st, Validate: gostressruntime.Validate, Compile: compiler,
 		System: func() api.SystemInfo {
 			env := health.Environment()
-			return api.SystemInfo{Hostname: env.Hostname, OS: env.OS, Arch: env.Arch, CPUs: env.CPUs, GoVersion: env.GoVersion, Defaults: model.DefaultRunConfig()}
+			return api.SystemInfo{Hostname: env.Hostname, OS: env.OS, Arch: env.Arch, CPUs: env.CPUs, GoVersion: env.GoVersion, Defaults: model.DefaultRunConfig(), CPUModel: "Test CPU"}
 		},
-		Logger: log, MaxScriptBytes: 2 << 20,
+		Environment: health.Environment,
+		Host:        host,
+		Logger:      log, MaxScriptBytes: 2 << 20,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -197,14 +215,24 @@ flows:
 	defer resp.Body.Close()
 	scanner := bufio.NewScanner(resp.Body)
 	foundSnapshot := false
+	foundPoint := false
 	for scanner.Scan() {
-		if strings.HasPrefix(scanner.Text(), "event: snapshot") {
+		line := scanner.Text()
+		if strings.HasPrefix(line, "event: snapshot") {
 			foundSnapshot = true
+		}
+		if strings.HasPrefix(line, "event: point") {
+			foundPoint = true
+		}
+		if foundSnapshot && foundPoint {
 			break
 		}
 	}
 	if !foundSnapshot {
 		t.Fatal("SSE did not send an initial snapshot")
+	}
+	if !foundPoint {
+		t.Fatal("SSE did not send a realtime point event")
 	}
 
 	// Wait for completion.
@@ -285,4 +313,75 @@ func TestAPIRejectsInvalidScript(t *testing.T) {
 	if errObj["code"] != "invalid_script" {
 		t.Fatalf("unexpected error: %+v", body)
 	}
+}
+
+type fakeHostMonitor struct {
+	current model.SystemSnapshot
+	series  []model.SystemPoint
+	ch      chan model.SystemSnapshot
+}
+
+func (f *fakeHostMonitor) Current() (model.SystemSnapshot, bool) {
+	return f.current, f.current.SampledAt.Unix() > 0
+}
+func (f *fakeHostMonitor) Series(limit int) []model.SystemPoint {
+	out := append([]model.SystemPoint(nil), f.series...)
+	if limit > 0 && len(out) > limit {
+		out = out[len(out)-limit:]
+	}
+	return out
+}
+func (f *fakeHostMonitor) Subscribe() (<-chan model.SystemSnapshot, func()) {
+	return f.ch, func() {}
+}
+func (f *fakeHostMonitor) StaticInfo() model.HostInfo {
+	return model.HostInfo{Hostname: "test-host", OS: "windows", Arch: "amd64", CPUModel: "Test CPU", CPUCores: 8, MemoryTotalMB: 16384}
+}
+
+func TestAPIHostEndpoints(t *testing.T) {
+	env := newTestEnv(t)
+	body := env.doJSON(t, http.MethodGet, "/api/v1/host?window=60", nil, http.StatusOK)
+	current, ok := body["current"].(map[string]any)
+	if !ok || current["health"] != "ok" {
+		t.Fatalf("host current: %+v", body["current"])
+	}
+	series, ok := body["series"].([]any)
+	if !ok || len(series) == 0 {
+		t.Fatalf("host series: %+v", body["series"])
+	}
+	envObj, ok := body["environment"].(map[string]any)
+	if !ok || envObj["cpu_model"] != "Test CPU" {
+		t.Fatalf("host environment: %+v", body["environment"])
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, env.api.URL+"/api/v1/host/stream", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	scanner := bufio.NewScanner(resp.Body)
+	found := false
+	for scanner.Scan() {
+		line := scanner.Text()
+		if strings.HasPrefix(line, "event: host") {
+			found = true
+		}
+		if found && strings.HasPrefix(line, "data: ") {
+			var payload map[string]any
+			if err := json.Unmarshal([]byte(strings.TrimPrefix(line, "data: ")), &payload); err != nil {
+				t.Fatalf("host SSE payload: %v", err)
+			}
+			if payload["current"] == nil || payload["point"] == nil {
+				t.Fatalf("host SSE missing fields: %+v", payload)
+			}
+			return
+		}
+	}
+	t.Fatalf("host SSE did not send a host event (scanner err=%v)", scanner.Err())
 }

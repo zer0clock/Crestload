@@ -28,6 +28,7 @@ const ERROR_CODE_MESSAGES = {
   internal: '服务端内部错误',
   invalid_json: '请求体 JSON 格式错误',
   method_not_allowed: '请求方法不被允许',
+  network_error: '无法连接 gostress 服务',
 };
 
 function translateError(code, serverMessage) {
@@ -119,6 +120,13 @@ export const api = {
   system(options = {}) {
     return request('/system', options);
   },
+  healthz(options = {}) {
+    return request('/healthz', options);
+  },
+
+  host(windowSeconds = 300, options = {}) {
+    return request(withQuery('/host', { window: windowSeconds }), options);
+  },
 
   scripts(params = {}, options = {}) {
     return request(withQuery('/scripts', params), options);
@@ -167,6 +175,10 @@ export const api = {
 
 export function streamUrl(runId) {
   return API_BASE + '/runs/' + encodeId(runId) + '/stream';
+}
+
+export function hostStreamUrl() {
+  return API_BASE + '/host/stream';
 }
 
 export function exportUrl(runId) {

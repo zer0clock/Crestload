@@ -1,369 +1,425 @@
-// #/report/{id} - persisted report view: summary, charts, tables, config,
-// environment and health events.
+// #/report/{id} — static report: KPIs, business + generator-host charts,
+// tabbed tables, run configuration, environment and script snapshot.
 
 import { api, exportUrl } from '../api.js';
-import { html, mount, qs, showError, showLoading } from '../dom.js';
 import {
-  calcFailureRate,
+  RUN_BUSINESS_CHARTS,
+  RUN_SYSTEM_CHARTS,
+  lastSystemPoint,
+  runBaseMs,
+  runBusinessRows,
+  runSystemRows,
+  withTargetUsers,
+} from '../chart-data.js';
+import { ChartGroup, GaugeChart, LineChart } from '../chart.js';
+import {
+  escapeHTML,
+  html,
+  mount,
+  qs,
+  showError,
+  showLoading,
+} from '../dom.js';
+import {
   fmtBool,
-  fmtBytes,
   fmtDateTime,
   fmtDuration,
-  fmtHealth,
   fmtInt,
+  fmtMB,
+  fmtMount,
   fmtMs,
   fmtNum,
   fmtPct,
-  fmtRate,
+  fmtPctShort,
   fmtScriptType,
-  fmtShortHash,
-  fmtSide,
-  fmtStatus,
   fmtText,
-  healthTone,
+  fmtUptime,
 } from '../format.js';
-import { mountRunCharts } from '../views/run-charts.js';
+import { icon } from '../icons.js';
+import { isTerminalStatus } from '../live.js';
 import {
-  emptyInline,
-  healthBadge,
   renderDefinitionList,
   renderErrorsTable,
+  renderHealthTab,
   renderRequestsTable,
   renderTransactionsTable,
   statusBadge,
-  typeBadge,
 } from '../views.js';
 
-function renderHealthEventsTable(events) {
-  const rows = Array.isArray(events) ? events.slice(-100).reverse() : [];
-  if (rows.length === 0) return emptyInline('暂无健康事件');
-  return html`
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead><tr><th>时间</th><th>状态</th><th>原因</th><th>指标</th></tr></thead>
-        <tbody>
-          ${rows.map(
-            (event) => html`
-              <tr>
-                <td class="nowrap">${fmtDateTime(event.at)}</td>
-                <td><span class="badge badge-${healthTone(event.state)}">${fmtHealth(event.state)}</span></td>
-                <td>${fmtText(event.reason)}</td>
-                <td class="mono small">
-                  ${
-                    event.metrics && typeof event.metrics === 'object'
-                      ? Object.entries(event.metrics)
-                          .map(([key, value]) => key + '=' + fmtNum(value, 3))
-                          .join('  ')
-                      : '—'
-                  }
-                </td>
-              </tr>`,
-          )}
-        </tbody>
-      </table>
-    </div>`;
-}
-
-function renderPreflightTable(warnings) {
-  const rows = Array.isArray(warnings) ? warnings : [];
-  if (rows.length === 0) return emptyInline('预检未发现问题');
-  return html`
-    <div class="table-wrap">
-      <table class="data-table">
-        <thead><tr><th>级别</th><th>代码</th><th>信息</th></tr></thead>
-        <tbody>
-          ${rows.map(
-            (warning) => html`
-              <tr>
-                <td><span class="badge badge-${String(warning.level || 'warn').toLowerCase() === 'error' ? 'danger' : 'warn'}">${fmtText(warning.level, 'warn')}</span></td>
-                <td class="mono">${fmtText(warning.code)}</td>
-                <td>${fmtText(warning.message)}</td>
-              </tr>`,
-          )}
-        </tbody>
-      </table>
-    </div>`;
-}
-
-function renderHeaders(headers) {
-  if (!headers || typeof headers !== 'object') return emptyInline('未设置自定义 headers');
-  const entries = Object.entries(headers);
-  if (entries.length === 0) return emptyInline('未设置自定义 headers');
-  return renderDefinitionList(
-    entries.map(([key, value]) => ({ label: key, value: fmtText(value), mono: true })),
-  );
-}
-
-function renderVariables(variables) {
-  if (!variables || typeof variables !== 'object') return emptyInline('未设置 variables');
-  const entries = Object.entries(variables);
-  if (entries.length === 0) return emptyInline('未设置 variables');
-  return renderDefinitionList(entries.map(([key, value]) => ({ label: key, value: fmtText(value), mono: true })));
-}
+const TABS = [
+  { id: 'requests', label: '请求' },
+  { id: 'transactions', label: '事务' },
+  { id: 'errors', label: '错误' },
+  { id: 'health', label: '健康' },
+];
 
 export function reportPage(container, ctx) {
-  const runId = ctx.params.id || '';
   const signal = ctx.signal;
+  const runId = ctx.params && ctx.params.id ? ctx.params.id : '';
   let destroyed = false;
+  let report = null;
   let charts = null;
+  let activeTab = 'requests';
+  let rendered = false;
 
-  showLoading(container, '加载报告…');
+  showLoading(container, '正在读取报告…', 'GET /api/v1/runs/' + runId + '/report');
   load();
 
   async function load() {
-    if (destroyed) return;
-    showLoading(container, '加载报告…');
     try {
-      const report = await api.report(runId, { signal });
+      const data = await api.report(runId, { signal });
       if (destroyed || signal.aborted) return;
-      render(report || {});
+      if (!data || !data.run_id) {
+        showError(container, new Error('报告不存在或已被删除'), () => ctx.navigate('/history'));
+        return;
+      }
+      report = data;
+      renderPage(data);
     } catch (error) {
-      if (destroyed || (error && error.name === 'AbortError')) return;
+      if (error && error.name === 'AbortError') return;
       showError(container, error, load);
     }
   }
 
-  function destroyCharts() {
-    if (charts) {
-      charts.destroy();
-      charts = null;
-    }
-  }
-
-  function render(report) {
-    destroyCharts();
-    const snapshot = report || {};
-    const config = snapshot.config || {};
-    const http = config.http || {};
-    const users = snapshot.users || {};
-    const qps = snapshot.qps || {};
-    const tps = snapshot.tps || {};
-    const latency = snapshot.latency || {};
-    const requestLatency = latency.request || {};
-    const transactionLatency = latency.transaction || {};
-    const generator = snapshot.generator || {};
-    const quality = snapshot.quality || {};
-    const environment = report.environment || {};
-    const script = snapshot.script || {};
-    const title = snapshot.name || script.name || runId;
-
+  function renderPage(data) {
+    rendered = true;
+    const environment = data.environment || {};
+    const config = data.config || {};
+    const system = data.generator && data.generator.system ? data.generator.system : null;
+    const hasSystem = Boolean(system || lastSystemPoint(data));
+    const baseMs = runBaseMs(data);
     mount(
       container,
       html`
-        <div class="page report-page">
-          <div class="page-head">
+        <div class="page page-report">
+          <div class="report-head">
             <div>
-              <a class="back-link" href="#/history">← 历史记录</a>
-              <h1>${title}</h1>
+              <div class="run-title-row">
+                <h1 class="run-title">${fmtText(data.name, data.run_id)}</h1>
+                ${statusBadge(data.status)}
+                ${data.quality && data.quality.generator_limited ? html`<span class="badge badge-warn">生成端受限</span>` : ''}
+              </div>
               <div class="run-meta">
-                <span class="mono">${runId}</span>
+                <span class="meta-item">${icon('clock', 13)} 开始 ${fmtDateTime(data.started_at)}</span>
                 <span class="meta-sep">·</span>
-                <span>${fmtScriptType(script.type)}</span>
+                <span class="meta-item">结束 ${fmtDateTime(data.finished_at)}</span>
                 <span class="meta-sep">·</span>
-                <span>开始于 ${fmtDateTime(snapshot.started_at)}</span>
-                ${snapshot.finished_at ? html`<span class="meta-sep">·</span><span>结束于 ${fmtDateTime(snapshot.finished_at)}</span>` : ''}
+                <span class="meta-item">时长 ${fmtDuration(data.elapsed_seconds)}</span>
                 <span class="meta-sep">·</span>
-                ${statusBadge(snapshot.status)}
+                <span class="meta-item mono">${data.run_id}</span>
               </div>
             </div>
-            <div class="page-head-actions">
-              <a class="btn btn-primary" href="${exportUrl(runId)}" download>导出 ZIP</a>
-              <a class="btn btn-ghost" href="#/runs/${encodeURIComponent(runId)}">实时看板</a>
-              <a class="btn btn-ghost" href="#/history">返回历史</a>
+            <div class="report-actions">
+              <a class="btn btn-ghost btn-sm" href="#/history">${icon('history', 15)} 历史</a>
+              <a class="btn btn-ghost btn-sm" href="#/runs/${encodeURIComponent(data.run_id)}">${icon('activity', 15)} 实时视图</a>
+              <a class="btn btn-ghost btn-sm" href="${exportUrl(data.run_id)}" download>${icon('download', 15)} 导出 ZIP</a>
+              <button type="button" class="btn btn-ghost btn-sm" id="btn-print">${icon('file', 15)} 打印</button>
             </div>
           </div>
 
-          <div id="report-banners">
+          <div id="report-banners"></div>
+          <div class="kpi-grid" id="report-kpis">${kpiMarkup(data)}</div>
+
+          <section class="card">
+            <div class="section-title"><h2>业务汇总</h2><span class="section-hint">静态图表 · 时间轴为运行时长</span></div>
+            <div class="chart-grid" id="report-business-charts">
+              ${RUN_BUSINESS_CHARTS.map(
+                (descriptor) => html`
+                  <article class="chart-card">
+                    <header class="chart-card-head">
+                      <span class="chart-card-title">${descriptor.title}</span>
+                      <span class="chart-card-hint">${descriptor.hint}</span>
+                    </header>
+                    <div class="chart-legend" data-legend="biz-${descriptor.id}"></div>
+                    <div class="chart-canvas" data-chart="biz-${descriptor.id}" role="img" aria-label="${descriptor.title}趋势图"></div>
+                  </article>`,
+              )}
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="section-title"><h2>压测机系统</h2><span class="section-hint">整机指标包含同机被测服务</span></div>
             ${
-              quality.generator_limited
-                ? html`<div class="banner banner-warn"><div class="banner-body"><strong>生成端受限</strong><span>本次运行的生成端资源不足，结果可能低估目标系统容量。</span></div></div>`
-                : ''
+              hasSystem
+                ? html`<div class="chart-grid" id="report-system-charts">
+                    ${RUN_SYSTEM_CHARTS.map(
+                      (descriptor) => html`
+                        <article class="chart-card">
+                          <header class="chart-card-head">
+                            <span class="chart-card-title">${descriptor.title}</span>
+                            <span class="chart-card-hint">${descriptor.hint}</span>
+                          </header>
+                          <div class="chart-legend" data-legend="sys-${descriptor.id}"></div>
+                          <div class="chart-canvas" data-chart="sys-${descriptor.id}" role="img" aria-label="${descriptor.title}趋势图"></div>
+                        </article>`,
+                    )}
+                    <article class="chart-card">
+                      <header class="chart-card-head"><span class="chart-card-title">数据盘使用率</span><span class="chart-card-hint">DataDir 所在卷</span></header>
+                      <div class="gauge-canvas" data-gauge="report-disk" role="img" aria-label="数据盘使用率仪表盘"></div>
+                      <div class="gauge-meta" id="report-gauge-meta"></div>
+                    </article>
+                    <article class="chart-card">
+                      <header class="chart-card-head"><span class="chart-card-title">进程资源</span><span class="chart-card-hint">gostress 进程</span></header>
+                      <div class="process-grid" id="report-process"></div>
+                    </article>
+                  </div>`
+                : html`<div class="old-data-notice">${icon('info', 15)} 旧版本报告未采集压测机系统数据（v1.0 无 host monitoring），本节不可用；其余业务数据不受影响。</div>`
             }
-            ${
-              quality.health_state === 'critical'
-                ? html`<div class="banner banner-danger"><div class="banner-body"><strong>生成端健康状态：临界</strong><span>结果的可信度较低，建议降低并发或提高压测机资源后重跑。</span></div></div>`
-                : ''
-            }
-            ${
-              snapshot.status && snapshot.status !== 'completed'
-                ? html`<div class="banner banner-warn"><div class="banner-body"><strong>运行状态：${fmtStatus(snapshot.status)}</strong><span>报告包含截至运行结束时的统计。</span></div></div>`
-                : ''
-            }
-            ${(Array.isArray(quality.notes) ? quality.notes : []).map(
-              (note) => html`<div class="banner banner-info"><div class="banner-body"><strong>质量说明</strong><span>${note}</span></div></div>`,
-            )}
-          </div>
-
-          <section class="stat-grid" aria-label="报告汇总">
-            <article class="stat-card">
-              <header class="stat-card-label">QPS <span class="stat-card-hint">请求 / 秒</span></header>
-              <div class="stat-value">${fmtRate(qps.avg)}<small>平均</small></div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>请求总量</span><b class="mono">${fmtInt(qps.total)}</b></div>
-                <div class="stat-row"><span>成功数</span><b class="mono">${fmtInt(qps.success)}</b></div>
-                <div class="stat-row"><span>失败率</span><b class="mono">${fmtPct(qps.failure_rate)}</b></div>
-                <div class="stat-row"><span>目标错误 / 生成端</span><b class="mono">${fmtInt(qps.target_errors)} / ${fmtInt(qps.generator_errors)}</b></div>
-              </div>
-            </article>
-
-            <article class="stat-card">
-              <header class="stat-card-label">TPS <span class="stat-card-hint">事务 / 秒</span></header>
-              <div class="stat-value">${fmtRate(tps.avg)}<small>平均</small></div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>事务总量</span><b class="mono">${fmtInt(tps.total)}</b></div>
-                <div class="stat-row"><span>成功数</span><b class="mono">${fmtInt(tps.success)}</b></div>
-                <div class="stat-row"><span>失败率</span><b class="mono">${fmtPct(tps.failure_rate)}</b></div>
-                <div class="stat-row"><span>目标错误 / 生成端</span><b class="mono">${fmtInt(tps.target_errors)} / ${fmtInt(tps.generator_errors)}</b></div>
-              </div>
-            </article>
-
-            <article class="stat-card">
-              <header class="stat-card-label">请求延迟</header>
-              <div class="stat-value">${fmtMs(requestLatency.p95_ms)}<small>P95</small></div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>P50 / P90</span><b class="mono">${fmtMs(requestLatency.p50_ms)} / ${fmtMs(requestLatency.p90_ms)}</b></div>
-                <div class="stat-row"><span>P99</span><b class="mono">${fmtMs(requestLatency.p99_ms)}</b></div>
-                <div class="stat-row"><span>平均 / 最大</span><b class="mono">${fmtMs(requestLatency.avg_ms)} / ${fmtMs(requestLatency.max_ms)}</b></div>
-                <div class="stat-row"><span>样本数</span><b class="mono">${fmtInt(requestLatency.count)}</b></div>
-              </div>
-            </article>
-
-            <article class="stat-card">
-              <header class="stat-card-label">事务延迟</header>
-              <div class="stat-value">${fmtMs(transactionLatency.p95_ms)}<small>P95</small></div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>P50 / P90</span><b class="mono">${fmtMs(transactionLatency.p50_ms)} / ${fmtMs(transactionLatency.p90_ms)}</b></div>
-                <div class="stat-row"><span>P99</span><b class="mono">${fmtMs(transactionLatency.p99_ms)}</b></div>
-                <div class="stat-row"><span>平均 / 最大</span><b class="mono">${fmtMs(transactionLatency.avg_ms)} / ${fmtMs(transactionLatency.max_ms)}</b></div>
-                <div class="stat-row"><span>样本数</span><b class="mono">${fmtInt(transactionLatency.count)}</b></div>
-              </div>
-            </article>
-
-            <article class="stat-card">
-              <header class="stat-card-label">运行信息</header>
-              <div class="stat-value">${fmtDuration(snapshot.elapsed_seconds)}<small>时长</small></div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>目标 VU</span><b class="mono">${fmtInt(users.target)}</b></div>
-                <div class="stat-row"><span>已生成 / 停止</span><b class="mono">${fmtInt(users.spawned)} / ${fmtInt(users.stopped)}</b></div>
-                <div class="stat-row"><span>脚本哈希</span><b class="mono">${fmtShortHash(script.hash, 12)}</b></div>
-                <div class="stat-row"><span>报告版本</span><b class="mono">${fmtInt(report.schema_version)}</b></div>
-              </div>
-            </article>
-
-            <article class="stat-card">
-              <header class="stat-card-label">生成端健康</header>
-              <div class="stat-value">${healthBadge(generator.state)}</div>
-              <div class="stat-rows">
-                <div class="stat-row"><span>CPU / GC</span><b class="mono">${fmtPct(generator.cpu, 1)} / ${fmtPct(generator.gc_cpu, 1)}</b></div>
-                <div class="stat-row"><span>调度 P99</span><b class="mono">${fmtMs(generator.sched_p99_ms)}</b></div>
-                <div class="stat-row"><span>Goroutines</span><b class="mono">${fmtInt(generator.goroutines)}</b></div>
-                <div class="stat-row"><span>Heap / RSS</span><b class="mono">${fmtNum(generator.heap_mb, 1)} / ${fmtNum(generator.rss_mb, 1)} MB</b></div>
-              </div>
-            </article>
           </section>
 
-          <section class="card chart-section">
-            <header class="card-head">
-              <h2>时间序列</h2>
-              <span class="card-head-hint">${Array.isArray(snapshot.series) ? snapshot.series.length : 0} 个采样点</span>
-            </header>
-            <div class="chart-grid" id="report-chart-grid"></div>
+          <section class="card tabs-card">
+            <div class="tabs" role="tablist" id="report-tabs">
+              ${TABS.map(
+                (tab) => html`<button type="button" class="tab" role="tab" data-tab="${tab.id}" aria-selected="${activeTab === tab.id ? 'true' : 'false'}" aria-controls="report-tab-panel">${tab.label}<span class="tab-count" id="report-tab-count-${tab.id}">0</span></button>`,
+              )}
+            </div>
+            <div id="report-tab-panel" role="tabpanel"></div>
           </section>
 
           <section class="card">
-            <header class="card-head"><h2>请求统计</h2><span class="card-head-hint">${Array.isArray(snapshot.requests) ? snapshot.requests.length : 0} 个指标</span></header>
-            ${renderRequestsTable(snapshot.requests)}
-          </section>
-          <section class="card">
-            <header class="card-head"><h2>事务统计</h2><span class="card-head-hint">${Array.isArray(snapshot.transactions) ? snapshot.transactions.length : 0} 个指标</span></header>
-            ${renderTransactionsTable(snapshot.transactions)}
-          </section>
-          <section class="card">
-            <header class="card-head"><h2>错误统计</h2><span class="card-head-hint">${Array.isArray(snapshot.errors) ? snapshot.errors.length : 0} 类错误</span></header>
-            ${renderErrorsTable(snapshot.errors)}
-          </section>
-
-          <div class="layout-2col">
-            <section class="card">
-              <header class="card-head"><h2>运行配置</h2></header>
-              ${renderDefinitionList([
-                { label: '运行名称', value: fmtText(config.name) },
-                { label: '脚本', value: fmtText(script.name) + '（' + fmtScriptType(script.type) + '）' },
-                { label: '脚本 ID', value: fmtText(script.id), mono: true },
-                { label: '脚本哈希', value: fmtText(script.hash), mono: true },
-                { label: 'base_url', value: fmtText(config.base_url), mono: true },
-                { label: 'users', value: fmtInt(config.users), mono: true },
-                { label: 'spawn_rate', value: fmtNum(config.spawn_rate, 2) + ' VU/s', mono: true },
-                { label: 'duration_seconds', value: fmtInt(config.duration_seconds), mono: true },
-                { label: 'think_time_ms', value: config.think_time_ms ? fmtInt(config.think_time_ms.min_ms) + ' – ' + fmtInt(config.think_time_ms.max_ms) + ' ms' : '脚本内定义', mono: true },
-                { label: 'seed', value: fmtText(config.seed), mono: true },
-              ])}
-              <h3 class="sub-heading">HTTP 选项</h3>
-              ${renderDefinitionList([
-                { label: 'timeout_ms', value: fmtInt(http.timeout_ms), mono: true },
-                { label: 'connect_timeout_ms', value: fmtInt(http.connect_timeout_ms), mono: true },
-                { label: 'max_conns_per_host', value: fmtInt(http.max_conns_per_host), mono: true },
-                { label: 'follow_redirects', value: fmtBool(http.follow_redirects) },
-                { label: 'http2', value: fmtBool(http.http2) },
-                { label: 'tls_insecure_skip_verify', value: fmtBool(http.tls_insecure_skip_verify) },
-              ])}
-              <h3 class="sub-heading">自定义 Headers</h3>
-              ${renderHeaders(http.headers)}
-              <h3 class="sub-heading">Variables</h3>
-              ${renderVariables(config.variables)}
-            </section>
-
-            <section class="card">
-              <header class="card-head"><h2>运行环境</h2></header>
-              ${renderDefinitionList([
-                { label: '主机名', value: fmtText(environment.hostname), mono: true },
-                { label: '操作系统', value: fmtText(environment.os) + ' / ' + fmtText(environment.arch), mono: true },
-                { label: 'CPU', value: fmtInt(environment.cpus) + ' 核', mono: true },
-                { label: 'Go 版本', value: fmtText(environment.go_version), mono: true },
-                { label: 'gostress 版本', value: fmtText(environment.gostress_version), mono: true },
-                { label: '采集时间', value: fmtDateTime(environment.started_at) },
-              ])}
-              <h3 class="sub-heading">系统限制</h3>
-              ${
-                environment.limits && typeof environment.limits === 'object'
-                  ? renderDefinitionList(
-                      Object.entries(environment.limits).map(([key, value]) => ({ label: key, value: fmtText(value), mono: true })),
-                    )
-                  : emptyInline('未记录系统限制')
-              }
-              <h3 class="sub-heading">预检警告</h3>
-              ${renderPreflightTable(snapshot.preflight)}
-            </section>
-          </div>
-
-          <section class="card">
-            <header class="card-head"><h2>健康事件</h2><span class="card-head-hint">状态变化与临界记录</span></header>
-            ${renderHealthEventsTable(generator.events)}
+            <header class="card-head"><div><h2>运行配置</h2><span class="card-head-hint">POST /api/v1/runs 的 RunConfig</span></div></header>
+            <div class="report-config-grid">
+              <div>${renderDefinitionList(runConfigPairs(config))}</div>
+              <div>${renderDefinitionList(environmentPairs(environment))}</div>
+            </div>
           </section>
 
           ${
-            report.script_content
+            data.script_content
               ? html`
-                  <section class="card">
-                    <header class="card-head"><h2>运行脚本快照</h2><span class="card-head-hint">当次运行使用的脚本内容</span></header>
-                    <details class="script-snapshot">
-                      <summary>展开脚本内容（${report.script_content.length} 字符）</summary>
-                      <pre class="code-block">${report.script_content}</pre>
-                    </details>
-                  </section>`
+                <section class="card">
+                  <details class="script-details">
+                    <summary>脚本快照（${fmtText(data.script && data.script.name, 'script')} · ${fmtScriptType(data.script && data.script.type)}）</summary>
+                    <pre class="script-pre">${data.script_content}</pre>
+                  </details>
+                </section>`
               : ''
           }
         </div>`,
     );
 
-    charts = mountRunCharts(qs('#report-chart-grid', container));
-    if (charts) charts.update(Array.isArray(snapshot.series) ? snapshot.series : []);
-    document.title = title + ' · 报告 · gostress';
+    createCharts(data, baseMs);
+    updateKpis(data);
+    updateBanners(data);
+    updateTabs(data);
+    bindTabs();
+    const printButton = qs('#btn-print', container);
+    if (printButton) printButton.addEventListener('click', () => window.print());
+  }
+
+  function kpiMarkup(data) {
+    const qps = data.qps || {};
+    const tps = data.tps || {};
+    const latency = data.latency || {};
+    const users = data.users || {};
+    const config = data.config || {};
+    const failureTone = (Number(qps.failure_rate) || 0) >= 0.05 ? 'danger' : (Number(qps.failure_rate) || 0) >= 0.01 ? 'warn' : 'ok';
+    return html`
+      ${kpiCard('qps', 'QPS', fmtNum(qps.current, 1), 'req/s', '平均 ' + fmtNum(qps.avg, 1))}
+      ${kpiCard('tps', 'TPS', fmtNum(tps.current, 1), 'txn/s', '平均 ' + fmtNum(tps.avg, 1))}
+      ${kpiCard('failure', '失败率', fmtPct(qps.failure_rate), '', '目标错误 ' + fmtInt(qps.target_errors) + ' · 生成端 ' + fmtInt(qps.generator_errors), failureTone)}
+      ${kpiCard('p95', 'P95 请求延迟', fmtMs(latency.request && latency.request.p95_ms), '', 'P99 ' + fmtMs(latency.request && latency.request.p99_ms))}
+      ${kpiCard('vu', '并发用户', fmtInt(isTerminalStatus(data.status) ? users.target || config.users || 0 : users.active), '/ ' + fmtInt(users.target || config.users), '已生成 ' + fmtInt(users.spawned))}
+      ${kpiCard('elapsed', '运行时长', fmtDuration(data.elapsed_seconds), '', Number(config.duration_seconds) ? '目标 ' + fmtDuration(config.duration_seconds) : '手动停止')}`;
+  }
+
+  function kpiCard(key, label, value, unit, sub, tone) {
+    return html`
+      <article class="kpi-card ${tone ? 'kpi-tone-' + tone : ''}">
+        <div class="kpi-label"><span>${label}</span></div>
+        <div class="kpi-value"><span>${value}</span>${unit ? html`<span class="kpi-unit">${unit}</span>` : ''}</div>
+        <div class="kpi-sub">${sub || ''}</div>
+      </article>`;
+  }
+
+  function createCharts(data, baseMs) {
+    if (charts) charts.destroy();
+    charts = new ChartGroup();
+    const target = Number((data.config || {}).users) || 0;
+    const bizRows = withTargetUsers(runBusinessRows(data.series, baseMs), target);
+    const sysRows = runSystemRows(data.series, baseMs);
+    for (const descriptor of RUN_BUSINESS_CHARTS) {
+      const hostEl = qs('[data-chart="biz-' + descriptor.id + '"]', container);
+      if (!hostEl) continue;
+      const chart = new LineChart(hostEl, {
+        unit: descriptor.unit,
+        xMode: 'clock',
+        xBaseMs: baseMs,
+        series: descriptor.series,
+        legendEl: qs('[data-legend="biz-' + descriptor.id + '"]', container),
+        maxPoints: 900,
+        yMax: descriptor.unit === 'pct' ? 100 : undefined,
+        ariaLabel: descriptor.title,
+      });
+      chart.setRows(bizRows);
+      charts.add(chart);
+    }
+    for (const descriptor of RUN_SYSTEM_CHARTS) {
+      const hostEl = qs('[data-chart="sys-' + descriptor.id + '"]', container);
+      if (!hostEl) continue;
+      const chart = new LineChart(hostEl, {
+        unit: descriptor.unit,
+        xMode: 'clock',
+        xBaseMs: baseMs,
+        series: descriptor.series,
+        legendEl: qs('[data-legend="sys-' + descriptor.id + '"]', container),
+        maxPoints: 900,
+        yMax: descriptor.unit === 'pct' ? 100 : undefined,
+        ariaLabel: descriptor.title,
+      });
+      chart.setRows(sysRows);
+      charts.add(chart);
+    }
+    const gaugeHost = qs('[data-gauge="report-disk"]', container);
+    const system = data.generator && data.generator.system ? data.generator.system : null;
+    if (gaugeHost) {
+      const point = lastSystemPoint(data);
+      const used = system && system.data_disk ? Number(system.data_disk.used_percent) * 100 : point ? Number(point.data_disk_used_percent) * 100 : null;
+      const gauge = new GaugeChart(gaugeHost, { warnAt: 90, dangerAt: 95, value: Number.isFinite(used) ? used : null });
+      charts.add(gauge);
+    }
+    const gaugeMeta = qs('#report-gauge-meta', container);
+    if (gaugeMeta) {
+      const disk = (system && system.data_disk) || {};
+      gaugeMeta.innerHTML = String(
+        html`
+          <div class="gauge-meta-row"><span>挂载点</span><b title="${escapeHTML(fmtText(disk.mount, ''))}">${fmtMount(disk.mount)}</b></div>
+          <div class="gauge-meta-row"><span>已用</span><b>${fmtMB(disk.used_mb)}</b></div>
+          <div class="gauge-meta-row"><span>剩余</span><b>${fmtMB(disk.free_mb)}</b></div>`,
+      );
+    }
+    const processNode = qs('#report-process', container);
+    if (processNode) {
+      const processInfo = (system && system.process) || {};
+      processNode.innerHTML = String(
+        html`
+          ${processItem('RSS', fmtMB(processInfo.rss_mb))}
+          ${processItem('Heap', fmtMB(processInfo.heap_mb))}
+          ${processItem('Goroutine', fmtInt(processInfo.goroutines))}
+          ${processItem('进程 CPU', fmtPctShort(processInfo.cpu_percent))}
+          ${processItem('整机 CPU', fmtPctShort(system && system.cpu && system.cpu.total))}
+          ${processItem('整机内存', fmtPctShort(system && system.memory && system.memory.used_percent))}`,
+      );
+    }
+  }
+
+  function processItem(label, value) {
+    return html`<div class="process-item"><div class="process-label">${label}</div><div class="process-value">${value}</div></div>`;
+  }
+
+  function updateKpis(data) {
+    /* static: values were rendered inline */
+  }
+
+  function updateBanners(data) {
+    const node = qs('#report-banners', container);
+    if (!node) return;
+    const banners = [];
+    const quality = data.quality || {};
+    if (quality.generator_limited) {
+      banners.push(html`
+        <div class="banner banner-danger">
+          <div class="banner-body">
+            <strong>压测机资源受限，结果可能低估目标容量</strong>
+            <span>${Array.isArray(quality.notes) ? quality.notes.map((note) => escapeHTML(note)).join('；') : ''}</span>
+          </div>
+        </div>`);
+    }
+    const preflight = Array.isArray(data.preflight) ? data.preflight : [];
+    for (const warning of preflight) {
+      const level = String(warning.level || 'warn').toLowerCase();
+      const tone = level === 'info' ? 'info' : level === 'error' || level === 'critical' ? 'danger' : 'warn';
+      const title = tone === 'info' ? '预检信息' : tone === 'danger' ? '预检错误' : '预检警告';
+      banners.push(html`<div class="banner banner-${tone}"><div class="banner-body"><strong>${title}</strong><span>${fmtText(warning.message, warning.code)}</span></div></div>`);
+    }
+    if (!isTerminalStatus(data.status)) {
+      banners.push(html`<div class="banner banner-info"><div class="banner-body"><strong>运行尚未结束</strong><span>报告为当前快照，最终结果可能变化。</span></div></div>`);
+    }
+    node.innerHTML = String(html`${banners}`);
+  }
+
+  function updateTabs(data) {
+    const counts = {
+      requests: Array.isArray(data.requests) ? data.requests.length : 0,
+      transactions: Array.isArray(data.transactions) ? data.transactions.length : 0,
+      errors: Array.isArray(data.errors) ? data.errors.length : 0,
+    };
+    for (const [key, value] of Object.entries(counts)) {
+      const node = qs('#report-tab-count-' + key, container);
+      if (node) node.textContent = fmtInt(value);
+    }
+    renderActiveTab(data);
+  }
+
+  function renderActiveTab(data) {
+    const panel = qs('#report-tab-panel', container);
+    if (!panel) return;
+    let content;
+    if (activeTab === 'requests') content = renderRequestsTable(data.requests);
+    else if (activeTab === 'transactions') content = renderTransactionsTable(data.transactions);
+    else if (activeTab === 'errors') content = renderErrorsTable(data.errors);
+    else content = renderHealthTab(data);
+    mount(panel, content);
+  }
+
+  function bindTabs() {
+    const tabNode = qs('#report-tabs', container);
+    if (!tabNode) return;
+    tabNode.addEventListener('click', (event) => {
+      const button = event.target instanceof Element ? event.target.closest('[data-tab]') : null;
+      if (!button) return;
+      const tab = button.getAttribute('data-tab');
+      if (!tab || tab === activeTab) return;
+      activeTab = tab;
+      for (const node of tabNode.querySelectorAll('.tab')) {
+        node.setAttribute('aria-selected', node.getAttribute('data-tab') === activeTab ? 'true' : 'false');
+      }
+      if (report) renderActiveTab(report);
+    });
+  }
+
+  function runConfigPairs(config) {
+    const http = config.http || {};
+    const think = config.think_time_ms;
+    const variables = config.variables && typeof config.variables === 'object' ? Object.entries(config.variables) : [];
+    return [
+      { label: '运行名称', value: fmtText(config.name, '—') },
+      { label: '脚本', value: fmtText((report.script && report.script.name) || config.script_id) },
+      { label: 'base_url', value: fmtText(config.base_url, '脚本默认'), mono: true },
+      { label: '并发用户', value: fmtInt(config.users) },
+      { label: '启动速率', value: fmtNum(config.spawn_rate, 1) + ' VU/s' },
+      { label: '持续时间', value: fmtInt(config.duration_seconds) + ' s' },
+      { label: '思考时间', value: think ? fmtInt(think.min_ms) + ' – ' + fmtInt(think.max_ms) + ' ms' : '脚本内定义' },
+      { label: '请求超时', value: fmtInt(http.timeout_ms) + ' ms' },
+      { label: '连接超时', value: fmtInt(http.connect_timeout_ms) + ' ms' },
+      { label: '每主机连接', value: fmtInt(http.max_conns_per_host) },
+      { label: '跟随重定向', value: fmtBool(http.follow_redirects) },
+      { label: 'HTTP/2', value: fmtBool(http.http2) },
+      { label: '跳过 TLS 校验', value: fmtBool(http.tls_insecure_skip_verify) },
+      { label: 'seed', value: fmtText(config.seed) },
+      { label: '变量', value: variables.length ? variables.map(([key, value]) => key + '=' + value).join(', ') : '—' },
+    ];
+  }
+
+  function environmentPairs(environment) {
+    const limits = environment.limits && typeof environment.limits === 'object' ? Object.entries(environment.limits) : [];
+    return [
+      { label: '主机名', value: fmtText(environment.hostname), mono: true },
+      { label: '操作系统', value: fmtText(environment.os) + ' / ' + fmtText(environment.arch), mono: true },
+      { label: 'CPU', value: fmtText(environment.cpu_model, '—') + ' · ' + fmtInt(environment.cpus) + ' 核' },
+      { label: '内存', value: fmtMB(environment.memory_total_mb) },
+      { label: '内核', value: fmtText(environment.kernel_version, '—'), mono: true },
+      { label: 'Uptime', value: fmtUptime(environment.uptime_seconds) },
+      { label: 'Go 版本', value: fmtText(environment.go_version), mono: true },
+      { label: 'gostress', value: fmtText(environment.gostress_version), mono: true },
+      { label: '开始时间', value: fmtDateTime(environment.started_at) },
+      ...limits.map(([key, value]) => ({ label: '限制 · ' + key, value: value, mono: true })),
+    ];
   }
 
   return () => {
     destroyed = true;
-    destroyCharts();
-    document.title = 'gostress · 压测控制台';
+    if (charts) charts.destroy();
+    charts = null;
   };
 }

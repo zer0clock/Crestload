@@ -74,6 +74,7 @@ type Deps struct {
 	NewHealth    func(HealthOptions) HealthMonitor
 	Preflight    func(cfg model.RunConfig, dataDir string) []model.PreflightWarning
 	Environment  func() model.Environment
+	Host         func() (model.SystemSnapshot, bool)
 	Logger       *slog.Logger
 	TickInterval time.Duration
 }
@@ -176,6 +177,7 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 	})
 	healthMon := m.deps.NewHealth(HealthOptions{Thresholds: healthThresholds(cfg)})
 	gen := healthMon.Sample(started)
+	m.attachHost(&gen)
 
 	factory, err := rt.NewFactory(cfg, runID)
 	if err != nil {
@@ -268,13 +270,15 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 			return
 		case now := <-ticker.C:
 			gen := st.health.Sample(now)
-			st.collector.Tick(now, gen)
+			m.attachHost(&gen)
+			point := st.collector.Tick(now, gen)
 			snap := m.buildSnapshot(st, now, false)
 			snap.Generator = gen
 			m.updateSnapshot(st, snap)
 			if m.deps.Store != nil {
 				_ = m.deps.Store.AppendSnapshot(snap)
 			}
+			m.publish(st, model.Event{Type: "point", RunID: st.id, Point: &point})
 			m.publish(st, model.Event{Type: "snapshot", RunID: st.id, Snapshot: &snap})
 		}
 	}
@@ -289,6 +293,7 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 	latest := st.health.Current()
 	gen.State = latest.State
 	gen.Events = latest.Events
+	m.attachHost(&gen)
 	st.collector.Tick(now, gen)
 	snap := m.buildSnapshot(st, now, true)
 	snap.Generator = gen
@@ -332,6 +337,15 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 		m.run = nil
 	}
 	m.mu.Unlock()
+}
+
+func (m *Manager) attachHost(gen *model.GeneratorSnapshot) {
+	if m.deps.Host == nil {
+		return
+	}
+	if sys, ok := m.deps.Host(); ok {
+		gen.System = &sys
+	}
 }
 
 func (m *Manager) buildSnapshot(st *runState, now time.Time, includeSeries bool) model.Snapshot {
@@ -502,7 +516,12 @@ func (m *Manager) Report(runID string) (model.Report, error) {
 	m.mu.Unlock()
 	if active != nil && active.id == runID {
 		snap, _ := m.Get(runID)
-		return model.Report{SchemaVersion: 1, Environment: m.environment(active.startedAt), Snapshot: snap}, nil
+		return model.Report{
+			SchemaVersion: 1,
+			Environment:   m.environment(active.startedAt),
+			ScriptContent: active.content,
+			Snapshot:      snap,
+		}, nil
 	}
 	if m.deps.Store == nil {
 		return model.Report{}, ErrRunNotFound

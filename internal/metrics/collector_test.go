@@ -540,3 +540,53 @@ func TestCollectorConcurrentUse(t *testing.T) {
 		t.Fatalf("outcome counts do not add up: %+v", snapshot.QPS)
 	}
 }
+
+func TestSystemMetricsFlow(t *testing.T) {
+	collector, base := newTestCollector(t)
+	sys := model.SystemSnapshot{
+		SampledAt: base,
+		Health:    model.HealthOK,
+		CPU:       model.SystemCPU{Total: 0.42, Available: true, PerCore: []float64{0.4, 0.44}},
+		Memory:    model.SystemMemory{TotalMB: 16000, UsedMB: 8000, UsedPercent: 0.5, Available: true},
+		DataDisk:  model.DiskUsage{Mount: "C:", TotalMB: 100000, UsedMB: 60000, UsedPercent: 0.6},
+		DiskIO:    model.DiskIOStats{Available: true, ReadMBps: 2, WriteMBps: 1},
+		NetIO:     model.NetIOStats{Available: true, RecvMBps: 3, SendMBps: 4},
+		Process:   model.ProcessStats{RSSMB: 128, HeapMB: 40, Goroutines: 77},
+	}
+	gen := model.GeneratorSnapshot{State: model.HealthOK, CPU: 0.2, System: &sys}
+	point := collector.Tick(base.Add(time.Second), gen)
+	if point.System == nil {
+		t.Fatal("tick point missing system metrics")
+	}
+	if !nearlyEqual(point.System.SystemCPU, 0.42, 1e-9) || !nearlyEqual(point.System.MemoryUsedPercent, 0.5, 1e-9) {
+		t.Fatalf("system point = %+v", point.System)
+	}
+	snapshot := collector.Snapshot(base.Add(time.Second), true)
+	if snapshot.Generator.System == nil || len(snapshot.Generator.System.CPU.PerCore) != 2 {
+		t.Fatalf("snapshot generator system = %+v", snapshot.Generator.System)
+	}
+	if snapshot.Quality.GeneratorLimited {
+		t.Fatal("healthy host must not limit the run")
+	}
+
+	sys.Health = model.HealthCritical
+	sys.Warnings = []string{"内存使用 97%"}
+	gen.System = &sys
+	collector.Tick(base.Add(2*time.Second), gen)
+	snapshot = collector.Snapshot(base.Add(2*time.Second), true)
+	if !snapshot.Quality.GeneratorLimited {
+		t.Fatal("critical host should mark generator limited")
+	}
+	found := false
+	for _, note := range snapshot.Quality.Notes {
+		if strings.Contains(note, "内存使用 97%") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("host warning note missing: %+v", snapshot.Quality.Notes)
+	}
+	if snapshot.Generator.System.Health != model.HealthCritical {
+		t.Fatalf("generator system health = %s", snapshot.Generator.System.Health)
+	}
+}

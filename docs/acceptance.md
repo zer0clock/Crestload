@@ -47,3 +47,54 @@ scenario 80.2% · script 81.5% · store 71.0%
 4. **Linux 仅交叉编译**：本机无 Docker/WSL，未在 Linux 运行时验收；v1.1 补 Linux CI/运行验证。
 5. **未做分布式/开放环/CSV/gRPC/鉴权**：均在 v1 计划中明确为非目标。
 6. **race 依赖本机 gcc**：check.ps1 检测不到 gcc 时会跳过并提示；本机使用仓库外便携 w64devkit 验证通过。
+
+
+---
+
+## v1.1 验收：前端重做 + 压测机资源监控（2026-11-26）
+
+| ID | 状态 | 证据 |
+|---|---|---|
+| U1 新视觉 | 通过 | Mission Control shell：左侧 sidebar + 顶栏 + 深/浅主题 + 内联图标 + 新设计令牌；无外部字体/CDN；截图 docs/screenshots/home-dark.png、home-light.png。 |
+| U2 实时图表 | 通过 | 首页 2 个压测机迷你图；运行页 9 个 ECharts（4 业务 + 4 系统 + 1 gauge）；1Hz；CDP 检查 canvas 全部非空（painted 9/9）。 |
+| U3 压测机页面 | 通过 | #/host 无需运行；实时 CPU/内存/磁盘/网络/IO/进程；1m/5m/15m；7 图 + 3 gauge；真实 host API 联调通过。 |
+| U4 图表完整性 | 通过 | ECharts 统一 tooltip/legend/单位/时间轴；CDP 对首页/运行/host/报告逐页检查 painted canvas；无静默空白图。 |
+| U5 运行页 | 通过 | KPI 条、业务实时区、压测机资源区、请求/事务/错误/健康 tabs、停止/中止；报告/导出/返回历史入口；CDP 实测。 |
+| U6 报告页 | 通过 | 业务 + 压测机系统曲线与汇总；旧报告（v1.0 无 system）显示“旧版本报告未采集压测机系统数据”；CDP mock 覆盖。 |
+| U7 响应式/无障碍 | 通过 | 1440/1024/390 无横向溢出；sidebar drawer；键盘/aria；reduced-motion；mock E2E 与真实 CDP 检查。 |
+| H1 系统指标 | 通过 | hostmon 1Hz 采样系统 CPU/每核、内存/Swap、磁盘使用、磁盘读写 MB/s & IOPS、网络收/发 MB/s & pps、进程 RSS/heap/goroutine/线程/句柄/IO；真实 API 冒烟通过。 |
+| H2 可用性/OS | 通过 | Windows 本机真实采集；不可用字段 available=false（如 Windows load）；Linux/Darwin 交叉编译通过；容错单测。 |
+| H3 采样窗口 | 通过 | 900 点环形（15 分钟）；/host?window=30..900 裁剪；hostmon 单测覆盖。 |
+| H4 数据流 | 通过 | /host/stream event: host；/runs/{id}/stream 新增 event: point；API 集成测试与真实 CDP 验证；断线回填逻辑在 UI 中。 |
+| H5 质量标记 | 通过 | host critical → Quality.GeneratorLimited + note；metrics 单测/control 测试覆盖；真实运行报告包含 generator.system。 |
+| H6 预检 | 通过 | hostmon.Preflight 检查数据盘剩余空间/可用内存；与 health.Preflight 合并；预检出现在运行快照与 UI。 |
+| P1 性能 | 通过 | 本机空闲 25s：hostmon + server 进程平均 CPU 0.12%、RSS 25.8MB；1Hz；UI 图表 9/10 个 canvas 全部 painted；SSE point <1KB/s 量级。 |
+| P2 回填 | 通过 | 运行页 GET /runs/{id}?series=600；host 页 GET /host?window=900；UI live 代码实现断线重连+回填；真实 CDP 页面刷新可恢复。 |
+| T1 测试 | 通过 | hostmon 单测 + fake reader/假时钟、API/control/metrics 单测、go test ./...、go test -race ./...、UI node --check、mock 浏览器 E2E 50/50 PASS、真实 headless Chrome CDP 页面/图表/painted 检查。 |
+| B1 兼容/构建 | 通过 | 旧 API 字段不变；旧 report 兼容；Windows/Linux/Darwin amd64/arm64 交叉编译（CGO=0）；gofmt/vet 通过。 |
+
+### v1.1 测试命令与结果
+
+~~~powershell
+# 后端
+go test ./...
+go test -race ./...          # 本机使用便携 w64devkit gcc
+go build ./...
+go vet ./...
+
+# UI
+# node --check 20 个 ES module 全通过
+# 临时 mock API + headless Chrome CDP：50/50 PASS，见 docs/screenshots/verify-results.json
+
+# 真实二进制 UI 冒烟
+# serve + examples/mockapi + 50 VU shop 25s
+# CDP: 首页 2 图、运行页 9 图、host 页 10 图、报告页 9 图，canvas painted 全部非空，0 console error
+~~~
+
+### v1.1 已知差距
+
+- 浏览器 E2E 使用临时 mock 数据验证 UI 契约；真实后端联调由 root 用 headless Chrome CDP 完成，未纳入 CI（需要 Chrome 环境）。
+- host 监控历史仅进程内 15 分钟环，不跨重启持久化。
+- 磁盘 IO 在部分平台可能包含分区重复计数，标注 best effort；进程句柄/IO 在部分平台不可用。
+- UI 图表库 ECharts 6.1.0 vendor 约 1.1MB，二进制增大；无 CDN/无构建。
+- v1.0 的容量基线仍是主要性能参考；v1.1 未改 HTTP 发压热路径，未单独做 UI 开关 A/B。

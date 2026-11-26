@@ -584,6 +584,10 @@ func (c *Collector) Tick(now time.Time, gen model.GeneratorSnapshot) model.Serie
 		GCCPU:            gen.GCCPU,
 		SchedP99MS:       gen.SchedP99MS,
 	}
+	if gen.System != nil {
+		sp := gen.System.ToPoint(0)
+		point.System = &sp
+	}
 
 	c.mu.Lock()
 	c.lastTick = now
@@ -714,10 +718,19 @@ func (c *Collector) snapshot(now time.Time, includeSeries, final bool) model.Sna
 	if state == "" {
 		state = model.HealthOK
 	}
-	limited := state == model.HealthCritical
 	notes := append([]string(nil), warnings...)
-	if limited {
+	hostCritical := gen.System != nil && gen.System.Health == model.HealthCritical
+	limited := state == model.HealthCritical || hostCritical
+	if limited && state == model.HealthCritical {
 		notes = append(notes, "generator health critical: measured throughput may understate target capacity")
+	}
+	if gen.System != nil {
+		for _, warning := range gen.System.Warnings {
+			notes = append(notes, "压测机资源警告: "+warning)
+		}
+		if hostCritical {
+			notes = append(notes, "压测机内存/磁盘资源 critical，结果可能受压测机资源影响")
+		}
 	}
 	quality := model.Quality{
 		GeneratorLimited: limited,
@@ -934,6 +947,15 @@ func cloneRunConfig(cfg model.RunConfig) model.RunConfig {
 // cloneGeneratorSnapshot deep-copies the mutable parts of a generator snapshot.
 func cloneGeneratorSnapshot(gen model.GeneratorSnapshot) model.GeneratorSnapshot {
 	out := gen
+	if gen.System != nil {
+		sys := *gen.System
+		sys.CPU.PerCore = append([]float64(nil), gen.System.CPU.PerCore...)
+		sys.Warnings = append([]string(nil), gen.System.Warnings...)
+		sys.Disks = append([]model.DiskUsage(nil), gen.System.Disks...)
+		sys.DiskIO.Devices = append([]model.DiskDeviceIO(nil), gen.System.DiskIO.Devices...)
+		sys.NetIO.Interfaces = append([]model.NetInterfaceIO(nil), gen.System.NetIO.Interfaces...)
+		out.System = &sys
+	}
 	if len(gen.Events) == 0 {
 		return out
 	}

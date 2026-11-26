@@ -28,6 +28,14 @@ type ScriptValidator func(scriptType model.ScriptType, content string) model.Val
 // Compiler turns a stored script + run config into an executable runtime.
 type Compiler func(script model.Script, cfg model.RunConfig) (control.Runtime, error)
 
+// HostMonitor is the live host metrics provider used by the /host endpoints.
+type HostMonitor interface {
+	Current() (model.SystemSnapshot, bool)
+	Series(limit int) []model.SystemPoint
+	Subscribe() (<-chan model.SystemSnapshot, func())
+	StaticInfo() model.HostInfo
+}
+
 // AboutInfo is returned by GET /api/v1/about.
 type AboutInfo struct {
 	Version   string `json:"version"`
@@ -49,6 +57,8 @@ type SystemInfo struct {
 	Defaults       model.RunConfig          `json:"defaults"`
 	MaxScriptBytes int64                    `json:"max_script_bytes"`
 	Preflight      []model.PreflightWarning `json:"preflight,omitempty"`
+	CPUModel       string                   `json:"cpu_model,omitempty"`
+	UptimeSeconds  uint64                   `json:"uptime_seconds,omitempty"`
 	Active         *model.Snapshot          `json:"active"`
 }
 
@@ -59,6 +69,8 @@ type Options struct {
 	Validate       ScriptValidator
 	Compile        Compiler
 	System         func() SystemInfo
+	Environment    func() model.Environment
+	Host           HostMonitor
 	Logger         *slog.Logger
 	MaxScriptBytes int64
 }
@@ -106,6 +118,8 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /api/v1/healthz", s.handleHealthz)
 	s.mux.HandleFunc("GET /api/v1/about", s.handleAbout)
 	s.mux.HandleFunc("GET /api/v1/system", s.handleSystem)
+	s.mux.HandleFunc("GET /api/v1/host", s.handleHost)
+	s.mux.HandleFunc("GET /api/v1/host/stream", s.handleHostStream)
 
 	s.mux.HandleFunc("GET /api/v1/scripts", s.handleListScripts)
 	s.mux.HandleFunc("POST /api/v1/scripts", s.handleCreateScript)

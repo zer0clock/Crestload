@@ -1,30 +1,135 @@
-// gostress Web UI bootstrap: hash router, top-nav state, version badge and
-// global error reporting. No build step: this file is served as an ES module.
+// gostress Web UI bootstrap: shell interactions, hash router and live shell
+// state (active run pill, API connection, theme, mobile drawer).
 
 import { api } from './api.js';
-import { Router } from './router.js';
 import { showToast } from './dom.js';
 import { homePage } from './pages/home.js';
-import { scriptsPage } from './pages/scripts.js';
-import { runPage } from './pages/run.js';
+import { hostPage } from './pages/host.js';
 import { historyPage } from './pages/history.js';
 import { reportPage } from './pages/report.js';
+import { runPage } from './pages/run.js';
+import { scriptsPage } from './pages/scripts.js';
+import { Router } from './router.js';
+import { getTheme, initTheme, onThemeChange, toggleTheme } from './theme.js';
 
 const NAV_MATCHERS = {
   home: (path) => path === '/',
   scripts: (path) => path === '/scripts' || path.startsWith('/scripts/'),
+  host: (path) => path === '/host',
   history: (path) => path === '/history' || path.startsWith('/report/') || path.startsWith('/runs/'),
+};
+
+const CONNECTION_LABELS = {
+  ok: '已连接',
+  danger: '连接中断',
+  unknown: '连接中',
 };
 
 function updateNav(current) {
   const path = current && current.path ? current.path : '/';
-  const links = document.querySelectorAll('#main-nav a[data-nav]');
-  for (const link of links) {
+  for (const link of document.querySelectorAll('#side-nav a[data-nav]')) {
     const key = link.getAttribute('data-nav');
     const matcher = NAV_MATCHERS[key];
     if (matcher && matcher(path)) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   }
+}
+
+function crumbFor(current) {
+  const path = current && current.path ? current.path : '/';
+  const params = (current && current.params) || {};
+  if (path === '/') return '概览';
+  if (path === '/scripts') return '脚本';
+  if (path === '/scripts/new') return '脚本 / 新建';
+  if (path.startsWith('/scripts/')) return '脚本 / 编辑';
+  if (path === '/host') return '压测机';
+  if (path === '/history') return '历史';
+  if (path.startsWith('/runs/')) return '运行 / ' + shorten(params.id);
+  if (path.startsWith('/report/')) return '报告 / ' + shorten(params.id);
+  return '未找到页面';
+}
+
+function shorten(value) {
+  const text = String(value || '');
+  return text.length > 18 ? text.slice(0, 16) + '…' : text;
+}
+
+let refreshActiveRun = null;
+
+function updateShell(current) {
+  updateNav(current);
+  const crumb = crumbFor(current);
+  const crumbNode = document.getElementById('crumb-current');
+  if (crumbNode) crumbNode.textContent = crumb;
+  document.title = crumb + ' · gostress Mission Control';
+  closeDrawer();
+  window.scrollTo(0, 0);
+  if (refreshActiveRun) refreshActiveRun();
+}
+
+function setupDrawer() {
+  const menuButton = document.getElementById('menu-btn');
+  const backdrop = document.getElementById('sidebar-backdrop');
+  if (!menuButton || !backdrop) return;
+  const setOpen = (open) => {
+    document.body.classList.toggle('sidebar-open', open);
+    menuButton.setAttribute('aria-expanded', open ? 'true' : 'false');
+    backdrop.hidden = !open;
+  };
+  menuButton.addEventListener('click', () => {
+    setOpen(!document.body.classList.contains('sidebar-open'));
+  });
+  backdrop.addEventListener('click', () => setOpen(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && document.body.classList.contains('sidebar-open')) setOpen(false);
+  });
+  for (const link of document.querySelectorAll('#side-nav a')) {
+    link.addEventListener('click', () => setOpen(false));
+  }
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 1024) setOpen(false);
+  });
+}
+
+function closeDrawer() {
+  if (document.body.classList.contains('sidebar-open')) {
+    document.body.classList.remove('sidebar-open');
+    const menuButton = document.getElementById('menu-btn');
+    if (menuButton) menuButton.setAttribute('aria-expanded', 'false');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    if (backdrop) backdrop.hidden = true;
+  }
+}
+
+function setupTheme() {
+  const button = document.getElementById('theme-toggle');
+  const label = document.getElementById('theme-label');
+  const sync = (theme) => {
+    if (label) label.textContent = theme === 'light' ? '浅色' : '深色';
+    if (button) {
+      button.setAttribute('aria-label', theme === 'light' ? '切换到深色主题' : '切换到浅色主题');
+      button.title = theme === 'light' ? '切换到深色主题' : '切换到浅色主题';
+    }
+  };
+  initTheme();
+  sync(getTheme());
+  if (button) {
+    button.addEventListener('click', () => {
+      const next = toggleTheme();
+      sync(next);
+    });
+  }
+  onThemeChange(sync);
+}
+
+function setupRefresh(router) {
+  const button = document.getElementById('refresh-btn');
+  if (!button) return;
+  button.addEventListener('click', () => {
+    button.classList.add('is-busy');
+    router.handle();
+    setTimeout(() => button.classList.remove('is-busy'), 500);
+  });
 }
 
 function setupGlobalErrors() {
@@ -46,66 +151,130 @@ function setupGlobalErrors() {
   });
 }
 
-async function loadAbout() {
-  const host = document.getElementById('app-version');
-  if (!host) return;
-  try {
-    const about = await api.about();
-    if (!about) return;
-    const version = about.ui_version || about.version || '';
-    host.textContent = version ? 'v' + version : '';
-    const details = [
-      about.version ? 'gostress ' + about.version : '',
-      about.go_version ? 'Go ' + about.go_version : '',
-      about.commit ? 'commit ' + String(about.commit).slice(0, 8) : '',
-      about.build_date ? 'build ' + about.build_date : '',
-    ]
-      .filter(Boolean)
-      .join(' · ');
-    if (details) host.title = details;
-  } catch (error) {
-    /* version badge is optional */
-  }
+function setConnection(state) {
+  const node = document.getElementById('conn-status');
+  const text = document.getElementById('conn-text');
+  if (!node || !text) return;
+  node.className = 'conn-status conn-' + state;
+  text.textContent = CONNECTION_LABELS[state] || CONNECTION_LABELS.unknown;
 }
 
-function startActiveRunPolling() {
-  const link = document.getElementById('active-run-link');
-  const text = document.getElementById('active-run-text');
-  if (!link || !text) return;
-  const refresh = async () => {
+function startConnectionProbe() {
+  const probe = async () => {
     if (document.hidden) return;
+    try {
+      await api.healthz();
+      setConnection('ok');
+    } catch (error) {
+      setConnection('danger');
+    }
+  };
+  probe();
+  setInterval(probe, 15000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) probe();
+  });
+}
+
+function startActiveRunPill() {
+  const pill = document.getElementById('active-run-pill');
+  const label = document.getElementById('active-run-label');
+  if (!pill || !label) return;
+  let refreshing = false;
+  const refresh = async () => {
+    if (refreshing || document.hidden) return;
+    refreshing = true;
     try {
       const active = await api.activeRun();
       if (active && active.run_id) {
-        link.hidden = false;
-        link.href = '#/runs/' + encodeURIComponent(active.run_id);
-        const label = active.name || active.run_id;
-        text.textContent = '运行中 · ' + String(label).slice(0, 28);
+        pill.hidden = false;
+        pill.href = '#/runs/' + encodeURIComponent(active.run_id);
+        label.textContent = '运行中 · ' + String(active.name || active.run_id).slice(0, 24);
       } else {
-        link.hidden = true;
+        pill.hidden = true;
       }
     } catch (error) {
-      link.hidden = true;
+      pill.hidden = true;
+    } finally {
+      refreshing = false;
     }
   };
+  refreshActiveRun = refresh;
+  window.addEventListener('app:active-run-changed', refresh);
   refresh();
-  setInterval(refresh, 15000);
+  setInterval(refresh, 5000);
 }
 
-const router = new Router({
-  container: document.getElementById('app-main'),
-  onNavigate: updateNav,
-});
+async function loadShellInfo() {
+  try {
+    const about = await api.about();
+    if (about) {
+      const version = String(about.version || about.ui_version || '').replace(/^v/i, '');
+      const versionText = version ? 'v' + version : '';
+      for (const id of ['app-version', 'footer-version']) {
+        const node = document.getElementById(id);
+        if (node) node.textContent = versionText || node.textContent;
+      }
+      const details = [
+        about.version ? 'gostress ' + about.version : '',
+        about.go_version ? 'Go ' + about.go_version : '',
+        about.commit ? 'commit ' + String(about.commit).slice(0, 8) : '',
+        about.build_date ? 'build ' + about.build_date : '',
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const versionNode = document.getElementById('app-version');
+      if (versionNode && details) versionNode.title = details;
+      window.__gostress = window.__gostress || {};
+      window.__gostress.version = about.version || '';
+    }
+  } catch (error) {
+    /* version badge is optional */
+  }
+  try {
+    const system = await api.system();
+    const hostNode = document.getElementById('side-host-name');
+    if (hostNode && system && system.hostname) {
+      hostNode.textContent = system.hostname;
+      const host = document.getElementById('side-host');
+      if (host) host.title = '压测机：' + system.hostname + (system.os ? ' · ' + system.os + '/' + system.arch : '');
+    }
+  } catch (error) {
+    /* host name is optional */
+  }
+}
 
-router
-  .add('/', homePage)
-  .add('/scripts', scriptsPage)
-  .add('/scripts/:id', scriptsPage)
-  .add('/runs/:id', runPage)
-  .add('/history', historyPage)
-  .add('/report/:id', reportPage);
+function main() {
+  if (!window.echarts) {
+    showToast('ECharts 图表库加载失败，趋势图不可用', 'error');
+  }
+  setupTheme();
+  setupDrawer();
+  setupGlobalErrors();
+  startConnectionProbe();
+  startActiveRunPill();
+  loadShellInfo();
 
-setupGlobalErrors();
-router.start();
-loadAbout();
-startActiveRunPolling();
+  const router = new Router({
+    container: document.getElementById('app-main'),
+    onNavigate: updateShell,
+  });
+
+  router
+    .add('/', homePage)
+    .add('/scripts', scriptsPage)
+    .add('/scripts/new', scriptsPage)
+    .add('/scripts/:id', scriptsPage)
+    .add('/host', hostPage)
+    .add('/runs/:id', runPage)
+    .add('/history', historyPage)
+    .add('/report/:id', reportPage);
+
+  setupRefresh(router);
+  router.start();
+  window.__gostress = window.__gostress || {};
+  window.__gostress.router = router;
+  window.__gostress.ready = true;
+}
+
+main();

@@ -51,3 +51,35 @@
 - 使用 --report 输出报告；或从 Web UI 历史页下载 export.zip。
 - 当前版本未内置 pprof flag；可在本地用 go test/benchmark 或自行加 --pprof（v1.1）。
 - 任何基准请记录：CPU 型号/核数、内存、OS、Go 版本、目标进程是否独立、响应体大小、users/spawn/duration。
+
+
+## v1.1 前端重做与压测机监控（2026-11-26）
+
+### 界面
+
+Mission Control 风格的新 UI，ECharts 6.1.0 本地 vendor，无 CDN/Node 构建。截图：
+
+- docs/screenshots/home-dark.png、home-light.png
+- docs/screenshots/run-dark.png
+- docs/screenshots/host-dark.png
+- docs/screenshots/report-dark.png、scripts-dark.png、history-dark.png
+
+### hostmon 开销（本机 i7-4790 / Windows 11）
+
+- 服务空闲 25s 采样：gostress 进程平均 CPU **0.12%**，RSS **25.8 MB**。
+- 采样周期 1s；环形 900 点；CPU 用 times 差分；磁盘/网络用累计计数器差分。
+- 运行中 50 VU shop 场景时，hostmon 与 run 同进程，压测机 CPU/内存/磁盘/网络曲线
+  正常进入 run series 与报告。
+
+### 真实 UI 冒烟（本机）
+
+- gostress serve + examples/mockapi，50 VU shop 场景运行 25s；
+- headless Chrome CDP 实测：首页 2 个迷你图、运行页 9 个 ECharts（业务 4 + 系统 4 + gauge 1）、
+  压测机页 10 个 ECharts（7 图 + 3 gauge）、报告页 9 个；canvas 全部非空；无 console error。
+- 深浅主题切换、1m/5m/15m 时间窗、旧报告无 system 提示、首页隐藏冲突 banner 均有自动化检查。
+
+### 说明
+
+- 截图中的真实压测数值来自 mockapi 演示目标（QPS 294.9 / TPS 90.7），只用于 UI 验证，
+  不是服务端容量或生成器性能基线。
+- 大负载容量数据仍参考上方 v1.0 基线；v1.1 未改变 HTTP 发压热路径。

@@ -1,589 +1,317 @@
-// #/scripts - script management: list, create/edit with a line-numbered
-// textarea, upload, server-side validation with line numbers and delete.
+// #/scripts and #/scripts/{id} — script library plus line-numbered editor with
+// server-side validation errors mapped to source lines.
 
 import { api, ApiError } from '../api.js';
 import {
   confirmDialog,
+  escapeHTML,
   html,
   mount,
-  on,
   qs,
   readFileText,
   setBusy,
+  showEmpty,
   showError,
   showLoading,
   showToast,
 } from '../dom.js';
 import {
-  escapeHTML,
   fmtBytes,
   fmtDateTime,
+  fmtInt,
+  fmtRelative,
   fmtScriptType,
-  fmtText,
-  healthTone,
+  fmtShortHash,
 } from '../format.js';
-import { renderScriptsTable, typeBadge } from '../views.js';
-import { SCRIPT_SAMPLES, findSample } from '../samples.js';
+import { icon } from '../icons.js';
+import { SCRIPT_SAMPLES } from '../samples.js';
+import { typeBadge } from '../views.js';
 
-const EDITOR_LINE_HEIGHT = 20;
+const UPLOAD_ACCEPT = '.yaml,.yml,.star,.starlark';
 
-function renderSampleCards(samples, action) {
-  return html`
-    <div class="example-grid">
-      ${samples.map(
-        (sample) => html`
-          <article class="example-card">
-            <header class="example-card-head">
-              <h3>${sample.name}</h3>
-              ${typeBadge(sample.type)}
-            </header>
-            <p class="example-desc">${sample.description}</p>
-            <details class="example-preview">
-              <summary>预览模板</summary>
-              <pre class="code-block">${sample.content}</pre>
-            </details>
-            <div class="example-actions">
-              ${
-                action === 'editor'
-                  ? html`<button type="button" class="btn btn-ghost btn-sm" data-action="load-sample" data-sample="${sample.id}">载入编辑器</button>`
-                  : html`<a class="btn btn-ghost btn-sm" href="#/scripts/new?sample=${encodeURIComponent(sample.id)}">载入并新建</a>`
-              }
-            </div>
-          </article>`,
-      )}
-    </div>`;
-}
-
-function scriptsListPage(container, ctx) {
+export function scriptsPage(container, ctx) {
   const signal = ctx.signal;
+  const routeId = ctx.params && ctx.params.id ? ctx.params.id : '';
   let destroyed = false;
+  let scripts = [];
+  let search = '';
+  let selectedId = '';
+  let draft = null; // { name, type, content }
+  let savedScript = null;
+  let dirty = false;
+  let validation = null;
+  let validationError = '';
+  let saving = false;
+  let editorEls = null;
 
   mount(
     container,
     html`
-      <div class="page scripts-page">
+      <div class="page page-scripts">
         <div class="page-head">
           <div>
-            <h1>脚本管理</h1>
-            <p class="page-sub">YAML 场景与 Starlark 脚本统一保存在服务端，每次运行会记录脚本快照与哈希。</p>
+            <h1>脚本</h1>
+            <p class="page-sub">YAML 声明式场景或 Starlark 脚本。保存与校验都调用服务端编译器，错误会定位到行号。</p>
           </div>
           <div class="page-head-actions">
-            <button type="button" class="btn btn-ghost" data-action="refresh-scripts">刷新</button>
-            <a class="btn btn-primary" href="#/scripts/new">新建脚本</a>
+            <button type="button" class="btn btn-primary" id="btn-new">${icon('plus', 16)} 新建脚本</button>
+            <button type="button" class="btn btn-ghost" id="btn-upload">${icon('upload', 16)} 上传文件</button>
+            <input type="file" id="file-input" accept="${UPLOAD_ACCEPT}" hidden>
+            <select id="sample-select" aria-label="载入示例">
+              <option value="">载入示例…</option>
+              ${SCRIPT_SAMPLES.map((sample) => html`<option value="${sample.id}">${sample.name}</option>`)}
+            </select>
           </div>
         </div>
-        <div id="list-banner"></div>
-        <section class="card">
-          <header class="card-head">
-            <h2>脚本列表</h2>
-            <span class="card-head-hint" id="script-count"></span>
-          </header>
-          <div id="scripts-table"><div class="state-box"><div class="spinner" aria-hidden="true"></div><p class="state-title">加载脚本…</p></div></div>
-        </section>
-        <section class="card">
-          <header class="card-head">
-            <h2>内置示例</h2>
-            <span class="card-head-hint">载入编辑器后保存即成为脚本</span>
-          </header>
-          ${renderSampleCards(SCRIPT_SAMPLES, 'list')}
-        </section>
+        <div class="scripts-layout">
+          <aside class="scripts-list-panel">
+            <div class="scripts-list-head">
+              <h2>脚本列表 <span class="muted" id="script-count"></span></h2>
+              <button type="button" class="icon-btn" id="btn-refresh-list" aria-label="刷新脚本列表" title="刷新">${icon('refresh', 16)}</button>
+            </div>
+            <input type="search" id="script-search" placeholder="搜索脚本名称…" autocomplete="off">
+            <ul class="script-list" id="script-list"></ul>
+          </aside>
+          <section class="editor-panel" id="editor-panel"></section>
+        </div>
       </div>`,
   );
 
-  const tableHost = qs('#scripts-table', container);
-  const countHost = qs('#script-count', container);
-  const bannerHost = qs('#list-banner', container);
+  bindPageControls();
+  loadScripts();
 
-  async function load() {
-    if (destroyed) return;
-    showLoading(tableHost, '加载脚本…');
+  async function loadScripts() {
     try {
       const payload = await api.scripts({ limit: 200 }, { signal });
       if (destroyed || signal.aborted) return;
-      const items = payload && Array.isArray(payload.items) ? payload.items : [];
-      mount(tableHost, renderScriptsTable(items));
-      const total = payload && typeof payload.total === 'number' ? payload.total : items.length;
-      if (countHost) {
-        countHost.textContent =
-          '共 ' + total + ' 个脚本' + (total > items.length ? '（当前显示 ' + items.length + ' 个）' : '');
+      scripts = payload && Array.isArray(payload.items) ? payload.items : [];
+      renderScriptList();
+      if (routeId && routeId !== 'new') {
+        await openScript(routeId);
+      } else if (routeId === 'new') {
+        startNewDraft('');
+      } else {
+        renderEditor();
       }
-      if (bannerHost) bannerHost.innerHTML = '';
-    } catch (error) {
-      if (destroyed || (error && error.name === 'AbortError')) return;
-      showError(tableHost, error, load);
-    }
-  }
-
-  async function deleteScript(target) {
-    const id = target.getAttribute('data-id') || '';
-    const name = target.getAttribute('data-name') || id;
-    if (!id) return;
-    const ok = await confirmDialog({
-      title: '删除脚本',
-      message: '确定删除脚本「' + name + '」吗？该操作不可撤销，但不会影响历史运行记录。',
-      confirmText: '删除',
-      danger: true,
-    });
-    if (!ok || destroyed) return;
-    target.disabled = true;
-    try {
-      await api.deleteScript(id, { signal });
-      showToast('已删除脚本「' + name + '」', 'success');
-      await load();
     } catch (error) {
       if (error && error.name === 'AbortError') return;
-      target.disabled = false;
-      showToast('删除失败：' + (error.message || '未知错误'), 'error');
+      showError(qs('#editor-panel', container), error, loadScripts);
     }
   }
 
-  on(container, 'click', '[data-action="refresh-scripts"]', () => {
-    load();
-  });
-  on(container, 'click', '[data-action="delete-script"]', (event, target) => {
-    deleteScript(target);
-  });
-
-  load();
-
-  return () => {
-    destroyed = true;
-  };
-}
-
-function scriptEditorPage(container, ctx, scriptId) {
-  const signal = ctx.signal;
-  let destroyed = false;
-  const state = {
-    id: scriptId || '',
-    name: '',
-    type: 'yaml',
-    content: '',
-    original: { name: '', type: 'yaml', content: '' },
-    dirty: false,
-  };
-
-  showLoading(container, scriptId ? '加载脚本…' : '准备编辑器…');
-
-  async function init() {
-    if (scriptId) {
-      try {
-        const script = await api.script(scriptId, { signal });
-        if (destroyed || signal.aborted) return;
-        state.id = script.id || scriptId;
-        state.name = script.name || '';
-        state.type = script.type === 'starlark' ? 'starlark' : 'yaml';
-        state.content = script.content || '';
-      } catch (error) {
-        if (destroyed || (error && error.name === 'AbortError')) return;
-        showError(container, error, init);
-        return;
-      }
-    } else {
-      const sampleId = ctx.query.get('sample');
-      const sample = sampleId ? findSample(sampleId) : null;
-      if (sample) {
-        state.name = sample.name;
-        state.type = sample.type;
-        state.content = sample.content;
-      }
+  function bindPageControls() {
+    const newButton = qs('#btn-new', container);
+    if (newButton) newButton.addEventListener('click', () => startNewDraft(''));
+    const uploadButton = qs('#btn-upload', container);
+    const fileInput = qs('#file-input', container);
+    if (uploadButton && fileInput) {
+      uploadButton.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', async () => {
+        const file = fileInput.files && fileInput.files[0];
+        fileInput.value = '';
+        if (!file) return;
+        try {
+          const content = await readFileText(file);
+          const name = file.name.replace(/\.[^.]+$/, '') || '上传脚本';
+          const type = /\.(star|starlark)$/i.test(file.name) ? 'starlark' : 'yaml';
+          startNewDraft(name, content, type);
+          showToast('已载入文件内容，保存后才会写入服务端', 'info');
+        } catch (error) {
+          showToast('读取文件失败：' + (error.message || '未知错误'), 'error');
+        }
+      });
     }
-    state.original = { name: state.name, type: state.type, content: state.content };
-    if (destroyed) return;
-    render();
+    const sampleSelect = qs('#sample-select', container);
+    if (sampleSelect) {
+      sampleSelect.addEventListener('change', () => {
+        const sample = SCRIPT_SAMPLES.find((item) => item.id === sampleSelect.value);
+        sampleSelect.value = '';
+        if (!sample) return;
+        startNewDraft(sample.name, sample.content, sample.type);
+        showToast('已载入示例，保存后才会写入服务端', 'info');
+      });
+    }
+    const searchInput = qs('#script-search', container);
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        search = searchInput.value.trim().toLowerCase();
+        renderScriptList();
+      });
+    }
+    const refreshButton = qs('#btn-refresh-list', container);
+    if (refreshButton) {
+      refreshButton.addEventListener('click', async () => {
+        setBusy(refreshButton, true);
+        try {
+          const payload = await api.scripts({ limit: 200 }, { signal });
+          if (destroyed) return;
+          scripts = payload && Array.isArray(payload.items) ? payload.items : [];
+          renderScriptList();
+          showToast('脚本列表已刷新', 'success');
+        } catch (error) {
+          if (error && error.name === 'AbortError') return;
+          showToast('刷新失败：' + (error.message || '未知错误'), 'error');
+        } finally {
+          setBusy(refreshButton, false);
+        }
+      });
+    }
   }
 
-  function render() {
-    const title = state.id ? '编辑脚本' : '新建脚本';
-    mount(
-      container,
-      html`
-        <div class="page scripts-page">
-          <div class="page-head">
-            <div>
-              <a class="back-link" href="#/scripts">← 返回脚本列表</a>
-              <h1 id="editor-title">${title}</h1>
-              <p class="page-sub" id="editor-sub">${
-                state.id
-                  ? '脚本 ID：' + state.id
-                  : '保存后会生成脚本 ID；可先校验语法再保存。'
-              }</p>
-            </div>
-            <div class="page-head-actions">
-              <button type="button" class="btn btn-primary" id="btn-save">保存</button>
-              <button type="button" class="btn btn-ghost" id="btn-validate">校验语法</button>
-              <label class="btn btn-ghost" for="file-upload">上传文件</label>
-              <input id="file-upload" type="file" accept=".yaml,.yml,.json,.star" hidden>
-              <a class="btn btn-ghost" href="#/scripts" id="btn-cancel">取消</a>
-              ${state.id ? html`<button type="button" class="btn btn-danger-ghost" id="btn-delete">删除</button>` : ''}
-            </div>
-          </div>
-          <div id="editor-banner"></div>
-          <div class="layout-2col">
-            <section class="card">
-              <header class="card-head">
-                <h2>脚本内容</h2>
-                <span class="card-head-hint" id="editor-meta"></span>
-              </header>
-              <div class="form-grid compact">
-                <div class="field">
-                  <label for="script-name">名称</label>
-                  <input id="script-name" maxlength="128" autocomplete="off" value="${state.name}" placeholder="脚本名称">
-                </div>
-                <div class="field">
-                  <label for="script-type">类型</label>
-                  <select id="script-type">
-                    <option value="yaml"${state.type === 'yaml' ? ' selected' : ''}>YAML 场景</option>
-                    <option value="starlark"${state.type === 'starlark' ? ' selected' : ''}>Starlark 脚本</option>
-                  </select>
-                </div>
-              </div>
-              <div class="editor" id="editor-wrap">
-                <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
-                <textarea id="editor-input" class="editor-input" spellcheck="false" wrap="off" placeholder="在这里输入脚本内容…">${state.content}</textarea>
-              </div>
-              <div class="editor-footer">
-                <span class="muted" id="editor-stats"></span>
-                <span class="help">Ctrl/⌘ + S 保存 · Tab 插入两个空格 · 行号随内容更新</span>
-              </div>
-            </section>
-            <aside class="side-column">
-              <section class="card">
-                <header class="card-head"><h2>校验结果</h2></header>
-                <div id="validation-body" class="empty-inline">点击「校验语法」后显示带行号的错误。</div>
-              </section>
-              <section class="card">
-                <header class="card-head">
-                  <h2>内置示例</h2>
-                  <span class="card-head-hint">载入后覆盖当前内容</span>
-                </header>
-                ${renderSampleCards(SCRIPT_SAMPLES, 'editor')}
-              </section>
-            </aside>
-          </div>
-        </div>`,
-    );
-    bind();
-  }
-
-  function bind() {
-    const input = qs('#editor-input', container);
-    const gutter = qs('#editor-gutter', container);
-    const stats = qs('#editor-stats', container);
-    const nameInput = qs('#script-name', container);
-    const typeSelect = qs('#script-type', container);
-    const validationBody = qs('#validation-body', container);
-    const meta = qs('#editor-meta', container);
-    const saveButton = qs('#btn-save', container);
-    const validateButton = qs('#btn-validate', container);
-    const deleteButton = qs('#btn-delete', container);
-    const fileInput = qs('#file-upload', container);
-    const banner = qs('#editor-banner', container);
-
-    const beforeUnload = (event) => {
-      if (!state.dirty) return;
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', beforeUnload);
-
-    function updateGutter() {
-      const text = input.value;
-      const lines = text.split('\n').length;
-      gutter.textContent = '';
-      const fragment = [];
-      for (let i = 1; i <= lines; i += 1) fragment.push(String(i));
-      gutter.textContent = fragment.join('\n');
-      if (stats) stats.textContent = lines + ' 行 · ' + text.length + ' 字符';
-      if (meta) {
-        meta.textContent =
-          '类型：' +
-          fmtScriptType(typeSelect.value) +
-          (state.id ? ' · ID：' + state.id : ' · 尚未保存');
-      }
-    }
-
-    function updateDirty() {
-      state.dirty =
-        state.original.name !== nameInput.value ||
-        state.original.type !== typeSelect.value ||
-        state.original.content !== input.value;
-    }
-
-    function syncGutterScroll() {
-      gutter.scrollTop = input.scrollTop;
-    }
-
-    function focusLine(line, column) {
-      const lines = input.value.split('\n');
-      const index = Math.max(0, Math.min(lines.length - 1, (Number(line) || 1) - 1));
-      let offset = 0;
-      for (let i = 0; i < index; i += 1) offset += lines[i].length + 1;
-      const col = Math.max(0, Math.min(lines[index].length, (Number(column) || 1) - 1));
-      input.focus();
-      input.setSelectionRange(offset + col, offset + lines[index].length);
-      const targetTop = index * EDITOR_LINE_HEIGHT - Math.floor(input.clientHeight / 2);
-      input.scrollTop = Math.max(0, targetTop);
-      syncGutterScroll();
-    }
-
-    function insertText(text) {
-      if (typeof input.setRangeText === 'function') {
-        input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
-      } else {
-        const start = input.selectionStart;
-        const end = input.selectionEnd;
-        input.value = input.value.slice(0, start) + text + input.value.slice(end);
-        input.selectionStart = input.selectionEnd = start + text.length;
-      }
-      updateGutter();
-      updateDirty();
-    }
-
-    function renderValidation(result) {
-      if (!result) {
-        validationBody.innerHTML = '';
-        return;
-      }
-      const errors = Array.isArray(result.errors) ? result.errors : [];
-      const warnings = Array.isArray(result.warnings) ? result.warnings : [];
-      const summary = result.summary || {};
-      mount(
-        validationBody,
-        html`
-          <div class="validation-summary">
-            <span class="badge badge-${result.valid ? 'ok' : 'danger'}">${result.valid ? '校验通过' : '校验失败'}</span>
-            <span class="muted">${fmtScriptType(result.type)}</span>
-          </div>
-          <dl class="kv-list compact">
-            <div class="kv-row"><dt>flows</dt><dd class="mono">${summary.flows ?? 0}</dd></div>
-            <div class="kv-row"><dt>tasks</dt><dd class="mono">${summary.tasks ?? 0}</dd></div>
-            <div class="kv-row"><dt>requests</dt><dd class="mono">${summary.requests ?? 0}</dd></div>
-            <div class="kv-row"><dt>transactions</dt><dd class="mono">${summary.transactions ?? 0}</dd></div>
-          </dl>
-          ${
-            errors.length > 0
-              ? html`
-                  <ul class="validation-errors">
-                    ${errors.map(
-                      (item) => html`
-                        <li>
-                          ${
-                            item.line
-                              ? html`<button type="button" class="line-link mono" data-line="${item.line}" data-column="${item.column || 1}">第 ${item.line} 行</button>`
-                              : html`<span class="badge badge-danger">错误</span>`
-                          }
-                          <span>${fmtText(item.message)}</span>
-                          ${item.column ? html`<span class="muted mono">第 ${item.column} 列</span>` : ''}
-                        </li>`,
-                    )}
-                  </ul>`
-              : ''
-          }
-          ${
-            warnings.length > 0
-              ? html`
-                  <ul class="validation-warnings">
-                    ${warnings.map((warning) => html`<li>${fmtText(warning)}</li>`)}
-                  </ul>`
-              : ''
-          }`,
+  function renderScriptList() {
+    const listNode = qs('#script-list', container);
+    const countNode = qs('#script-count', container);
+    if (!listNode) return;
+    const filtered = search
+      ? scripts.filter((item) => String(item.name || '').toLowerCase().includes(search))
+      : scripts;
+    if (countNode) countNode.textContent = '(' + fmtInt(scripts.length) + ')';
+    if (filtered.length === 0) {
+      listNode.innerHTML = String(
+        html`<li class="empty-inline">${scripts.length === 0 ? '还没有脚本，点击「新建脚本」或载入示例。' : '没有匹配的脚本'}</li>`,
       );
-      const lineLinks = validationBody.querySelectorAll('[data-line]');
-      for (const link of lineLinks) {
-        link.addEventListener('click', () => {
-          focusLine(link.getAttribute('data-line'), link.getAttribute('data-column'));
-        });
-      }
+      return;
     }
+    listNode.innerHTML = String(
+      html`${filtered.map(
+        (item) => html`
+          <li>
+            <button type="button" class="script-item ${item.id === selectedId ? 'is-active' : ''}" data-id="${item.id}">
+              <span class="script-item-top">
+                <span class="script-item-name">${item.name}</span>
+                ${typeBadge(item.type)}
+              </span>
+              <span class="script-item-meta">
+                <span>${fmtBytes(item.size)}</span>
+                <span>${fmtRelative(item.updated_at)}</span>
+                <span class="mono">${fmtShortHash(item.hash, 8)}</span>
+              </span>
+            </button>
+          </li>`,
+      )}`,
+    );
+    listNode.querySelectorAll('[data-id]').forEach((button) => {
+      button.addEventListener('click', () => selectScript(button.getAttribute('data-id')));
+    });
+  }
 
-    function setEditorBanner(content) {
-      if (!banner) return;
-      if (!content) {
-        banner.innerHTML = '';
-        return;
-      }
-      mount(banner, content);
-    }
-
-    async function validate() {
-      setBusy(validateButton, true, '校验中…');
-      try {
-        const result = await api.validateScript({ type: typeSelect.value, content: input.value }, { signal });
-        if (destroyed) return;
-        renderValidation(result);
-        if (result && result.valid) showToast('校验通过', 'success');
-        else showToast('校验失败，请查看右侧错误列表', 'error');
-      } catch (error) {
-        if (error && error.name === 'AbortError') return;
-        showToast('校验请求失败：' + (error.message || '未知错误'), 'error');
-      } finally {
-        setBusy(validateButton, false);
-      }
-    }
-
-    async function save() {
-      const name = nameInput.value.trim();
-      const type = typeSelect.value;
-      const contentText = input.value;
-      if (!name) {
-        showToast('请填写脚本名称', 'warn');
-        nameInput.focus();
-        return;
-      }
-      if (!contentText.trim()) {
-        showToast('脚本内容不能为空', 'warn');
-        input.focus();
-        return;
-      }
-      setBusy(saveButton, true, '保存中…');
-      try {
-        const payload = { name, type, content: contentText };
-        const saved = state.id
-          ? await api.updateScript(state.id, payload, { signal })
-          : await api.createScript(payload, { signal });
-        if (destroyed) return;
-        const wasNew = !state.id;
-        state.id = saved && saved.id ? saved.id : state.id;
-        state.original = { name: saved && saved.name ? saved.name : name, type: saved && saved.type ? saved.type : type, content: contentText };
-        state.dirty = false;
-        updateDirty();
-        if (wasNew && state.id) {
-          history.replaceState(null, '', '#/scripts/' + encodeURIComponent(state.id));
-          setEditorBanner(
-            html`<div class="banner banner-info"><span>脚本已保存，可继续编辑或返回列表。</span></div>`,
-          );
-          const titleNode = qs('#editor-title', container);
-          if (titleNode) titleNode.textContent = '编辑脚本';
-          const subNode = qs('#editor-sub', container);
-          if (subNode) {
-            subNode.textContent = '脚本 ID：' + state.id;
-          }
-          const deleteHost = qs('.page-head-actions', container);
-          if (deleteHost && !qs('#btn-delete', container)) {
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.className = 'btn btn-danger-ghost';
-            button.id = 'btn-delete';
-            button.textContent = '删除';
-            button.addEventListener('click', onDelete);
-            deleteHost.append(button);
-          }
-        }
-        if (meta) meta.textContent = '类型：' + fmtScriptType(type) + ' · ID：' + state.id;
-        if (stats) stats.textContent = input.value.split('\n').length + ' 行 · ' + input.value.length + ' 字符';
-        showToast(wasNew ? '脚本已创建' : '脚本已保存', 'success');
-      } catch (error) {
-        if (error && error.name === 'AbortError') return;
-        if (error instanceof ApiError) {
-          const details =
-            error.payload && error.payload.error && error.payload.error.details
-              ? error.payload.error.details
-              : null;
-          if (details && Array.isArray(details.errors)) {
-            renderValidation(details);
-            const firstError = details.errors[0];
-            showToast(
-              '保存失败：' + (firstError && firstError.message ? firstError.message : error.message),
-              'error',
-            );
-            setBusy(saveButton, false);
-            return;
-          }
-        }
-        showToast('保存失败：' + (error.message || '未知错误'), 'error');
-      } finally {
-        setBusy(saveButton, false);
-      }
-    }
-
-    async function onDelete() {
-      if (!state.id) return;
+  async function selectScript(id) {
+    if (!id || id === selectedId) return;
+    if (dirty) {
       const ok = await confirmDialog({
-        title: '删除脚本',
-        message: '确定删除脚本「' + nameInput.value.trim() + '」吗？该操作不可撤销。',
-        confirmText: '删除',
+        title: '放弃未保存的更改？',
+        message: '当前编辑器有未保存内容，切换脚本会丢失这些更改。',
+        confirmText: '放弃并切换',
         danger: true,
       });
-      if (!ok || destroyed) return;
-      const button = qs('#btn-delete', container);
-      setBusy(button, true, '删除中…');
-      try {
-        await api.deleteScript(state.id, { signal });
-        showToast('脚本已删除', 'success');
-        ctx.navigate('/scripts');
-      } catch (error) {
-        if (error && error.name === 'AbortError') return;
-        setBusy(button, false);
-        showToast('删除失败：' + (error.message || '未知错误'), 'error');
-      }
+      if (!ok) return;
     }
+    await openScript(id);
+  }
 
-    function loadSample(sampleId) {
-      const sample = findSample(sampleId);
-      if (!sample) return;
-      if (state.dirty || input.value.trim()) {
-        confirmDialog({
-          title: '载入内置示例',
-          message: '载入示例会覆盖当前编辑器内容，确定继续吗？',
-          confirmText: '载入',
-          danger: true,
-        }).then((ok) => {
-          if (!ok || destroyed) return;
-          applySample(sample);
-        });
-      } else {
-        applySample(sample);
-      }
+  async function openScript(id) {
+    const panel = qs('#editor-panel', container);
+    if (!panel) return;
+    if (id !== selectedId) showLoading(panel, '正在读取脚本…');
+    try {
+      const script = await api.script(id, { signal });
+      if (destroyed || signal.aborted) return;
+      selectedId = script.id;
+      savedScript = script;
+      draft = { name: script.name, type: script.type, content: script.content };
+      dirty = false;
+      validation = null;
+      validationError = '';
+      renderScriptList();
+      renderEditor();
+      if (ctx.navigate && routeId !== id) ctx.navigate('/scripts/' + encodeURIComponent(id), { replace: true });
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      showError(panel, error, () => openScript(id));
     }
+  }
 
-    function applySample(sample) {
-      state.name = sample.name;
-      state.type = sample.type;
-      nameInput.value = sample.name;
-      typeSelect.value = sample.type;
-      input.value = sample.content;
-      updateGutter();
-      updateDirty();
-      showToast('已载入示例：' + sample.name, 'success');
+  function startNewDraft(name, content = '', type = 'yaml') {
+    selectedId = '';
+    savedScript = null;
+    draft = {
+      name: name || '',
+      type,
+      content:
+        content ||
+        (type === 'starlark'
+          ? '# Starlark 脚本示例\ndef default(ctx):\n    http.get(ctx, "/", name="GET /", expect_status=[200])\n'
+          : 'version: 1\nname: new-scenario\nflows:\n  - name: default\n    steps:\n      - request:\n          name: GET /\n          method: GET\n          path: /\n          expect: {status: 200}\n'),
+    };
+    dirty = true;
+    validation = null;
+    validationError = '';
+    renderScriptList();
+    renderEditor();
+    if (ctx.navigate) ctx.navigate('/scripts/new', { replace: true });
+  }
+
+  function renderEditor() {
+    const panel = qs('#editor-panel', container);
+    if (!panel) return;
+    if (!draft) {
+      showEmpty(panel, '选择或新建一个脚本', '左侧列表中选择脚本进行编辑；也可以上传 .yaml / .star 文件或载入内置示例。');
+      return;
     }
+    const isNew = !savedScript;
+    panel.innerHTML = String(
+      html`
+        <div class="editor-head">
+          <input type="text" class="editor-title-input" id="editor-name" maxlength="120" placeholder="脚本名称" value="${escapeHTML(draft.name)}" aria-label="脚本名称">
+          ${isNew
+            ? html`<select id="editor-type" aria-label="脚本类型">
+                <option value="yaml" ${draft.type === 'yaml' ? 'selected' : ''}>YAML 场景</option>
+                <option value="starlark" ${draft.type === 'starlark' ? 'selected' : ''}>Starlark 脚本</option>
+              </select>`
+            : typeBadge(draft.type)}
+          <span class="badge ${dirty ? 'badge-warn' : 'badge-muted'}" id="editor-dirty">${dirty ? '未保存' : '已保存'}</span>
+        </div>
+        <div class="editor-toolbar">
+          <button type="button" class="btn btn-primary btn-sm" id="btn-save">${icon('save', 15)} 保存</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-validate">${icon('checkCircle', 15)} 校验</button>
+          <span class="spacer"></span>
+          ${!isNew ? html`<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete">${icon('trash', 15)} 删除</button>` : ''}
+        </div>
+        <div class="editor-wrap">
+          <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
+          <textarea class="editor-input" id="editor-input" spellcheck="false" wrap="off" aria-label="脚本内容">${escapeHTML(draft.content)}</textarea>
+        </div>
+        <div class="editor-status" id="editor-status"></div>
+        <div id="editor-validation"></div>`,
+    );
+    editorEls = {
+      name: qs('#editor-name', container),
+      type: qs('#editor-type', container),
+      dirty: qs('#editor-dirty', container),
+      gutter: qs('#editor-gutter', container),
+      input: qs('#editor-input', container),
+      status: qs('#editor-status', container),
+      validationBox: qs('#editor-validation', container),
+    };
+    bindEditor();
+    refreshGutter();
+    renderStatus();
+    renderValidation();
+  }
 
-    async function onUpload(file) {
-      if (!file) return;
-      try {
-        const text = await readFileText(file);
-        if (destroyed) return;
-        const lower = file.name.toLowerCase();
-        const type = lower.endsWith('.star') ? 'starlark' : 'yaml';
-        if (state.dirty || input.value.trim()) {
-          const ok = await confirmDialog({
-            title: '上传文件',
-            message: '上传会覆盖当前编辑器内容，确定继续吗？',
-            confirmText: '覆盖',
-            danger: true,
-          });
-          if (!ok || destroyed) return;
-        }
-        input.value = text;
-        typeSelect.value = type;
-        if (!nameInput.value.trim()) {
-          nameInput.value = file.name.replace(/\.(yaml|yml|json|star)$/i, '');
-        }
-        updateGutter();
-        updateDirty();
-        showToast('已载入文件：' + file.name, 'success');
-      } catch (error) {
-        showToast('读取文件失败：' + (error.message || '未知错误'), 'error');
-      } finally {
-        if (fileInput) fileInput.value = '';
-      }
-    }
-
+  function bindEditor() {
+    if (!editorEls || !editorEls.input) return;
+    const input = editorEls.input;
     input.addEventListener('input', () => {
-      updateGutter();
-      updateDirty();
+      if (!draft) return;
+      draft.content = input.value;
+      markDirty();
+      refreshGutter();
+      renderStatus();
     });
-    input.addEventListener('scroll', syncGutterScroll);
+    input.addEventListener('scroll', () => {
+      if (editorEls.gutter) editorEls.gutter.scrollTop = input.scrollTop;
+    });
     input.addEventListener('keydown', (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
@@ -592,81 +320,248 @@ function scriptEditorPage(container, ctx, scriptId) {
       }
       if (event.key === 'Tab') {
         event.preventDefault();
-        insertText('  ');
+        const start = input.selectionStart;
+        const end = input.selectionEnd;
+        input.setRangeText('  ', start, end, 'end');
+        input.dispatchEvent(new Event('input'));
       }
     });
-    nameInput.addEventListener('input', updateDirty);
-    typeSelect.addEventListener('change', () => {
-      updateDirty();
-      updateGutter();
-    });
-    saveButton.addEventListener('click', save);
-    validateButton.addEventListener('click', validate);
-    if (deleteButton) deleteButton.addEventListener('click', onDelete);
-    if (fileInput) {
-      fileInput.addEventListener('change', () => {
-        const file = fileInput.files && fileInput.files[0] ? fileInput.files[0] : null;
-        onUpload(file);
+    if (editorEls.name) {
+      editorEls.name.addEventListener('input', () => {
+        if (!draft) return;
+        draft.name = editorEls.name.value;
+        markDirty();
+        renderStatus();
       });
     }
-    const cancelLink = qs('#btn-cancel', container);
-    if (cancelLink) {
-      cancelLink.addEventListener('click', (event) => {
-        if (!state.dirty) return;
-        event.preventDefault();
-        confirmDialog({
-          title: '放弃修改',
-          message: '当前脚本有未保存的修改，确定离开吗？',
-          confirmText: '离开',
-          danger: true,
-        }).then((ok) => {
-          if (ok) {
-            state.dirty = false;
-            window.removeEventListener('beforeunload', beforeUnload);
-            ctx.navigate('/scripts');
-          }
-        });
+    if (editorEls.type) {
+      editorEls.type.addEventListener('change', () => {
+        if (!draft) return;
+        draft.type = editorEls.type.value;
+        markDirty();
       });
     }
+    const saveButton = qs('#btn-save', container);
+    if (saveButton) saveButton.addEventListener('click', save);
+    const validateButton = qs('#btn-validate', container);
+    if (validateButton) validateButton.addEventListener('click', validate);
+    const deleteButton = qs('#btn-delete', container);
+    if (deleteButton) deleteButton.addEventListener('click', remove);
+  }
 
-    on(container, 'click', '[data-action="load-sample"]', (event, target) => {
-      loadSample(target.getAttribute('data-sample'));
-    });
-
-    updateGutter();
-    updateDirty();
-    input.focus();
-    if (state.content) {
-      input.setSelectionRange(0, 0);
-      input.scrollTop = 0;
-    }
-
-    state.cleanup = () => {
-      window.removeEventListener('beforeunload', beforeUnload);
-    };
-
-    if (banner) {
-      banner.innerHTML = String(
-        html`
-          ${
-            state.id
-              ? ''
-              : html`<div class="banner banner-info"><span>新脚本尚未保存，保存后会出现在脚本列表中。</span></div>`
-          }`,
-      );
+  function markDirty() {
+    dirty = true;
+    if (editorEls && editorEls.dirty) {
+      editorEls.dirty.textContent = '未保存';
+      editorEls.dirty.className = 'badge badge-warn';
     }
   }
 
-  init();
+  function refreshGutter() {
+    if (!editorEls || !editorEls.gutter || !editorEls.input) return;
+    const lines = editorEls.input.value.split('\n').length;
+    const errorLines = new Set();
+    if (validation && Array.isArray(validation.errors)) {
+      for (const error of validation.errors) {
+        if (Number.isFinite(error.line) && error.line > 0) errorLines.add(error.line);
+      }
+    }
+    const parts = [];
+    for (let i = 1; i <= lines; i += 1) {
+      parts.push('<div class="' + (errorLines.has(i) ? 'line-error' : '') + '">' + i + '</div>');
+    }
+    editorEls.gutter.innerHTML = parts.join('');
+    editorEls.gutter.scrollTop = editorEls.input.scrollTop;
+  }
+
+  function renderStatus() {
+    if (!editorEls || !editorEls.status || !draft) return;
+    const bytes = new Blob([draft.content]).size;
+    const items = [
+      html`<span class="badge badge-${draft.type === 'starlark' ? 'info' : 'muted'}">${fmtScriptType(draft.type)}</span>`,
+      html`<span>${fmtBytes(bytes)}</span>`,
+      html`<span>${draft.content.split('\n').length} 行</span>`,
+    ];
+    if (savedScript) {
+      items.push(html`<span>更新于 ${fmtDateTime(savedScript.updated_at)}</span>`);
+      items.push(html`<span class="mono">${fmtShortHash(savedScript.hash, 10)}</span>`);
+    }
+    if (dirty) items.push(html`<span class="badge badge-warn">未保存更改</span>`);
+    items.push(html`<span class="editor-hint">Ctrl/⌘ + S 保存 · Tab 插入缩进</span>`);
+    editorEls.status.innerHTML = String(html`${items}`);
+  }
+
+  function renderValidation() {
+    if (!editorEls || !editorEls.validationBox) return;
+    if (validationError) {
+      editorEls.validationBox.innerHTML = String(
+        html`<div class="editor-errors"><div class="editor-error-item">${escapeHTML(validationError)}</div></div>`,
+      );
+      return;
+    }
+    if (!validation) {
+      editorEls.validationBox.innerHTML = '';
+      return;
+    }
+    const errors = Array.isArray(validation.errors) ? validation.errors : [];
+    const warnings = Array.isArray(validation.warnings) ? validation.warnings : [];
+    const summary = validation.summary || {};
+    const summaryItems = [
+      ['flows', '流程'],
+      ['tasks', '任务'],
+      ['requests', '请求'],
+      ['transactions', '事务'],
+    ]
+      .filter(([key]) => Number.isFinite(Number(summary[key])) && Number(summary[key]) > 0)
+      .map(([key, label]) => html`<span class="badge badge-muted">${label} ${fmtInt(summary[key])}</span>`);
+    let body = html`
+      <div class="validation-summary">
+        <span class="badge badge-${validation.valid ? 'ok' : 'danger'}">${validation.valid ? '校验通过' : '校验失败'}</span>
+        ${summaryItems}
+      </div>`;
+    if (errors.length > 0) {
+      body = html`
+        ${body}
+        <div class="editor-errors" role="alert">
+          ${errors.map(
+            (error) => html`
+              <button type="button" class="editor-error-item" data-line="${error.line || 0}" data-column="${error.column || 0}">
+                <span class="editor-error-line">${error.line ? '第 ' + error.line + ' 行' + (error.column ? ':' + error.column : '') : '错误'}</span>
+                <span>${escapeHTML(error.message || '校验失败')}</span>
+              </button>`,
+          )}
+        </div>`;
+    }
+    if (warnings.length > 0) {
+      body = html`
+        ${body}
+        <ul class="note-list">${warnings.map((warning) => html`<li>${escapeHTML(warning)}</li>`)}</ul>`;
+    }
+    editorEls.validationBox.innerHTML = String(body);
+    editorEls.validationBox.querySelectorAll('[data-line]').forEach((button) => {
+      button.addEventListener('click', () => jumpToLine(Number(button.getAttribute('data-line')) || 1));
+    });
+    refreshGutter();
+  }
+
+  function jumpToLine(line) {
+    if (!editorEls || !editorEls.input) return;
+    const input = editorEls.input;
+    const lines = input.value.split('\n');
+    let offset = 0;
+    for (let i = 0; i < Math.min(line - 1, lines.length); i += 1) offset += lines[i].length + 1;
+    input.focus();
+    input.setSelectionRange(offset, offset + (lines[line - 1] ? lines[line - 1].length : 0));
+    const lineHeight = 20;
+    input.scrollTop = Math.max(0, (line - 3) * lineHeight);
+    if (editorEls.gutter) editorEls.gutter.scrollTop = input.scrollTop;
+  }
+
+  async function validate() {
+    if (!draft) return;
+    const button = qs('#btn-validate', container);
+    setBusy(button, true, '校验中…');
+    try {
+      const result = await api.validateScript({ type: draft.type, content: draft.content }, { signal });
+      if (destroyed) return;
+      validation = result;
+      validationError = '';
+      if (result && result.valid) showToast('脚本校验通过', 'success');
+      else showToast('脚本校验失败：' + ((result && result.errors && result.errors[0] && result.errors[0].message) || '未知错误'), 'warn');
+      renderValidation();
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      validationError = '校验请求失败：' + (error.message || '未知错误');
+      showToast(validationError, 'error');
+      renderValidation();
+    } finally {
+      setBusy(button, false);
+    }
+  }
+
+  async function save() {
+    if (!draft || saving) return;
+    if (!draft.name.trim()) {
+      showToast('请填写脚本名称', 'warn');
+      if (editorEls && editorEls.name) editorEls.name.focus();
+      return;
+    }
+    if (!draft.content.trim()) {
+      showToast('脚本内容不能为空', 'warn');
+      return;
+    }
+    saving = true;
+    const saveButton = qs('#btn-save', container);
+    setBusy(saveButton, true, '保存中…');
+    validationError = '';
+    try {
+      const payload = { name: draft.name.trim(), type: draft.type, content: draft.content };
+      const script = savedScript ? await api.updateScript(savedScript.id, payload, { signal }) : await api.createScript(payload, { signal });
+      if (destroyed) return;
+      savedScript = script;
+      selectedId = script.id;
+      draft = { name: script.name, type: script.type, content: script.content };
+      dirty = false;
+      validation = { valid: true, type: script.type, errors: [], warnings: [], summary: {} };
+      showToast('脚本已保存', 'success');
+      await refreshListQuietly();
+      renderEditor();
+      if (ctx.navigate) ctx.navigate('/scripts/' + encodeURIComponent(script.id), { replace: true });
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      if (error instanceof ApiError && error.payload && error.payload.error && error.payload.error.details) {
+        const details = error.payload.error.details;
+        if (details && Array.isArray(details.errors)) {
+          validation = details;
+          renderValidation();
+        }
+      }
+      showToast('保存失败：' + (error.message || '未知错误'), 'error');
+    } finally {
+      saving = false;
+      setBusy(saveButton, false);
+    }
+  }
+
+  async function remove() {
+    if (!savedScript) return;
+    const ok = await confirmDialog({
+      title: '删除脚本',
+      message: '确定删除脚本「' + savedScript.name + '」吗？该操作不可撤销。',
+      confirmText: '删除',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.deleteScript(savedScript.id, { signal });
+      if (destroyed) return;
+      showToast('脚本已删除', 'success');
+      savedScript = null;
+      selectedId = '';
+      draft = null;
+      dirty = false;
+      await refreshListQuietly();
+      renderScriptList();
+      renderEditor();
+      if (ctx.navigate) ctx.navigate('/scripts', { replace: true });
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      showToast('删除失败：' + (error.message || '未知错误'), 'error');
+    }
+  }
+
+  async function refreshListQuietly() {
+    try {
+      const payload = await api.scripts({ limit: 200 }, { signal });
+      if (destroyed || signal.aborted) return;
+      scripts = payload && Array.isArray(payload.items) ? payload.items : [];
+      renderScriptList();
+    } catch (error) {
+      /* list refresh is best-effort */
+    }
+  }
 
   return () => {
     destroyed = true;
-    if (state.cleanup) state.cleanup();
   };
-}
-
-export function scriptsPage(container, ctx) {
-  const id = ctx.params.id || '';
-  if (!id) return scriptsListPage(container, ctx);
-  return scriptEditorPage(container, ctx, id === 'new' ? null : id);
 }
