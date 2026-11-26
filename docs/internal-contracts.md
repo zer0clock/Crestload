@@ -158,3 +158,44 @@ Starlark builtins (predeclared globals):
 - Script errors: call host.RecordScriptError("script", err) and return err.
 - The script package must import only stdlib, go.starlark.net, model, exec.
 ``
+
+## internal/exec（协议契约，v1.2）
+
+```go
+package exec
+
+type ProtocolKind string // websocket|mysql|clickhouse|kafka
+
+type Connection struct { Name string; Kind ProtocolKind; MySQL *MySQLConfig; ClickHouse *ClickHouseConfig; Kafka *KafkaConfig }
+type ProtocolRequest struct { Kind ProtocolKind; Name, Connection string; Timeout time.Duration; Capture bool; MaxBodyBytes int64; Check func(*HTTPResponse) error; WebSocket *WebSocketRequest; SQL *SQLRequest; Kafka *KafkaRequest }
+
+type ProtocolHost interface {
+    DoProtocol(ctx context.Context, req *ProtocolRequest) *HTTPResponse
+}
+```
+
+- Host.Do 保持不变；协议操作通过可选 ProtocolHost 执行，Starlark/旧 Host 不受影响。
+- 所有协议结果复用 HTTPResponse（Body/Header/Status/Elapsed/Err/Outcome），引擎统一记录一次请求指标。
+- exec 还提供 ClassifyNetworkError 与 TruncateString 供引擎/驱动共享。
+
+## internal/proto（协议驱动，v1.2）
+
+```go
+package proto
+
+func NewRuntime(runID string, conns map[string]exec.Connection) (*Runtime, error)
+func (r *Runtime) NewVU(id int) *VU
+func (r *Runtime) Close()
+func (v *VU) Do(ctx context.Context, req *exec.ProtocolRequest) *exec.HTTPResponse
+func (v *VU) Close()
+```
+
+- Runtime 持有 run 级 MySQL pool / ClickHouse HTTP client / Kafka producer；VU 持有 WS 连接与 Kafka consumer。
+- 错误 class 见 docs/protocols.md；Close/VU.Close 幂等，engine 在 run/VU 结束时调用。
+- 驱动不写日志、不访问 model/metrics；只依赖 exec/model 与第三方客户端。
+
+## internal/engine（协议集成，v1.2）
+
+- `YAMLFactory` 额外实现 `Protocols() *proto.Runtime` 与 `Close()`，engine.New 检测后创建 VU 级协议状态。
+- `vuHost.DoProtocol` 实现 exec.ProtocolHost；超时/取消/Check/指标/错误记录与 Host.Do 对齐。
+- engine 只导入 execution 层内部包（scenario/proto）与 foundation。

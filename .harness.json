@@ -34,7 +34,8 @@
       "internal/scenario",
       "internal/script",
       "internal/runtime",
-      "internal/engine"
+      "internal/engine",
+      "internal/proto"
     ],
     "telemetry": [
       "internal/metrics",
@@ -75,7 +76,8 @@
       "gostress/internal/exec",
       "gostress/internal/model",
       "gostress/internal/scenario",
-      "gostress/internal/version"
+      "gostress/internal/version",
+      "gostress/internal/proto"
     ],
     "gostress/internal/runtime": [
       "gostress/internal/engine",
@@ -117,7 +119,11 @@
     "gostress/cmd/gostress": [
       "*"
     ],
-    "gostress/examples/mockapi": []
+    "gostress/examples/mockapi": [],
+    "gostress/internal/proto": [
+      "gostress/internal/exec",
+      "gostress/internal/model"
+    ]
   },
   "dependencyExceptions": [
     {

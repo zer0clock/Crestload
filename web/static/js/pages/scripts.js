@@ -4,6 +4,7 @@
 import { api, ApiError } from '../api.js';
 import {
   confirmDialog,
+  downloadFile,
   escapeHTML,
   html,
   mount,
@@ -27,7 +28,7 @@ import { icon } from '../icons.js';
 import { SCRIPT_SAMPLES } from '../samples.js';
 import { typeBadge } from '../views.js';
 
-const UPLOAD_ACCEPT = '.yaml,.yml,.star,.starlark';
+const UPLOAD_ACCEPT = '.yaml,.yml,.star,.starlark,.json,.scenario.json';
 
 export function scriptsPage(container, ctx) {
   const signal = ctx.signal;
@@ -274,6 +275,7 @@ export function scriptsPage(container, ctx) {
         <div class="editor-toolbar">
           <button type="button" class="btn btn-primary btn-sm" id="btn-save">${icon('save', 15)} 保存</button>
           <button type="button" class="btn btn-ghost btn-sm" id="btn-validate">${icon('checkCircle', 15)} 校验</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-export">${icon('download', 15)} 导出</button>
           <span class="spacer"></span>
           ${!isNew ? html`<button type="button" class="btn btn-danger-ghost btn-sm" id="btn-delete">${icon('trash', 15)} 删除</button>` : ''}
         </div>
@@ -341,6 +343,8 @@ export function scriptsPage(container, ctx) {
     if (saveButton) saveButton.addEventListener('click', save);
     const validateButton = qs('#btn-validate', container);
     if (validateButton) validateButton.addEventListener('click', validate);
+    const exportButton = qs('#btn-export', container);
+    if (exportButton) exportButton.addEventListener('click', exportDraft);
     const deleteButton = qs('#btn-delete', container);
     if (deleteButton) deleteButton.addEventListener('click', remove);
   }
@@ -512,6 +516,15 @@ export function scriptsPage(container, ctx) {
       saving = false;
       setBusy(saveButton, false);
     }
+  }
+
+  function exportDraft() {
+    let extension = '.yaml';
+    if (draft.type === 'starlark') extension = '.star';
+    else if (draft.content.trim().startsWith('{')) extension = '.scenario.json';
+    const baseName = draft.name.trim() || 'script';
+    downloadFile(baseName + extension, draft.content, 'text/plain');
+    showToast('已导出脚本文件', 'success');
   }
 
   async function remove() {

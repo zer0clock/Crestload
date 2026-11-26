@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"time"
 
+	"gostress/internal/exec"
 	"gostress/internal/model"
 )
 
@@ -19,8 +20,13 @@ type Scenario struct {
 	Headers     map[string]*Template
 	Variables   []VarDef
 	Flows       []*Flow
-	Summary     model.ValidationSummary
-	Warnings    []string
+	// Connections are unresolved v2 connection definitions; runtime resolves
+	// them with the process environment before a run starts.
+	Connections []*ConnectionDef
+	// RequiresBaseURL is true when at least one operation needs a base URL.
+	RequiresBaseURL bool
+	Summary         model.ValidationSummary
+	Warnings        []string
 }
 
 // VarDef is a per-VU variable template evaluated once at VU start.
@@ -157,4 +163,107 @@ func NameOrDerived(name, method, rawPath string) string {
 		p = "/"
 	}
 	return method + " " + p
+}
+
+// ProtocolStep is one non-HTTP operation. Exactly one of WebSocket/SQL/Kafka is
+// set, matching Kind. It is immutable and safe to execute concurrently.
+type ProtocolStep struct {
+	Name            string
+	Kind            exec.ProtocolKind
+	Connection      string
+	Timeout         time.Duration
+	ContinueOnError bool
+	ExpectedStatus  []int
+	Extractors      []Extractor
+	Assertions      []Assertion
+	Line            int
+	WebSocket       *WebSocketStep
+	SQL             *SQLStep
+	Kafka           *KafkaStep
+}
+
+func (s *ProtocolStep) step() { _ = s }
+
+// WebSocketStep is a send/receive WebSocket operation.
+type WebSocketStep struct {
+	URL         *Template
+	Headers     map[string]*Template
+	SendType    string
+	Send        *Template
+	Reuse       bool
+	ExpectReply bool
+}
+
+// SQLStep is a MySQL or ClickHouse query.
+type SQLStep struct {
+	Mode    string
+	Query   *Template
+	Args    []*Template
+	MaxRows int
+}
+
+// KafkaStep is a Kafka produce or consume operation.
+type KafkaStep struct {
+	Action     string
+	Topic      *Template
+	Key        *Template
+	Value      *Template
+	Headers    map[string]*Template
+	Group      string
+	Start      string
+	MaxRecords int
+	MinRecords int
+}
+
+// ConnectionDef is an unresolved v2 connection. String fields are templates
+// restricted to {{env.*}} placeholders.
+type ConnectionDef struct {
+	Name       string
+	Kind       exec.ProtocolKind
+	MySQL      *MySQLConnectionDef
+	ClickHouse *ClickHouseConnectionDef
+	Kafka      *KafkaConnectionDef
+}
+
+// MySQLConnectionDef is an unresolved MySQL connection.
+type MySQLConnectionDef struct {
+	Host            *Template
+	Port            int
+	User            *Template
+	Password        *Template
+	Database        *Template
+	Params          map[string]*Template
+	TLS             string
+	MaxOpen         int
+	MaxIdle         int
+	ConnMaxLifetime time.Duration
+	DialTimeout     time.Duration
+}
+
+// ClickHouseConnectionDef is an unresolved ClickHouse connection.
+type ClickHouseConnectionDef struct {
+	BaseURL       *Template
+	Database      *Template
+	Username      *Template
+	Password      *Template
+	Headers       map[string]*Template
+	Params        map[string]*Template
+	TLSSkipVerify bool
+}
+
+// KafkaConnectionDef is an unresolved Kafka connection.
+type KafkaConnectionDef struct {
+	Brokers       []*Template
+	ClientID      *Template
+	TLSSkipVerify bool
+	SASL          *KafkaSASLDef
+	Acks          string
+	DialTimeout   time.Duration
+}
+
+// KafkaSASLDef is an unresolved SASL configuration.
+type KafkaSASLDef struct {
+	Mechanism string
+	Username  *Template
+	Password  *Template
 }

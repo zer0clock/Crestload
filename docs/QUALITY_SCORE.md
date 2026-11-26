@@ -1,6 +1,7 @@
 # 质量评分
 
-> 最近核对：2026-11-26（harness init + B 方案严格覆盖率达标后）。分数必须随证据更新，禁止虚高。
+> 最近核对：2026-11-26（v1.2 多协议场景构建器交付；全部 Go/前端覆盖率与 harness 门禁通过）。
+> 分数必须随证据更新，禁止虚高。
 
 | 域 | 分数 | 证据 | 主要缺口 |
 |---|---|---|---|
@@ -9,7 +10,9 @@
 | health | A | Go 100%；阈值/状态机/失败路径 | 无 |
 | hostmon | A | Go 100%；fake reader/差分/阈值/错误路径 | Windows load N/A（预期） |
 | store | A | Go 100%；原子写/损坏/分页/恢复 | 无 |
-| engine | A | Go 100%；VU/事务/取消/重定向/错误 | 无 |
+| engine | A | Go 100%；VU/事务/取消/重定向/错误、协议 Host/资源清理 | 无 |
+| proto | A | Go 100%；MySQL(s sqlmock)/ClickHouse(httptest)/WS(httptest)/Kafka(kfake)，生命周期/取消/错误 | 无真实外部服务集成（env 门控） |
+| scenario v2 | A | Go 100%；v2 编译/连接解析/协议字段/限制/错误路径 | 无 |
 | scenario | A | Go 100%；编译/校验/模板/错误 | 无 |
 | script | A | Go 100%；Starlark 内置/错误/取消/watchdog | 无 |
 | runtime | A | Go 100%；编译适配/失败路径 | 无 |
@@ -19,10 +22,10 @@
 | version | A | Go 100% | 无 |
 | cmd/gostress | A | Go 100%；entry/core/CLI smoke | 无 |
 | examples/mockapi | A | Go 100%；fixture 行为 | 无 |
-| web UI | A | Node c8 20/20 文件 lines/branches/functions/statements 全 100%；浏览器 E2E | 无 |
+| web UI | A | Node c8 23/23 文件 lines/branches/functions/statements 全 100%；含场景构建器 | 构建器仅导入自身 JSON（已记债务） |
 | docs | A | 索引/AGENTS/ARCHITECTURE/required docs + 链接检查 | 无 |
 | CI | A- | test/race/harness（Windows+Linux）/cross-build/doc-freshness | 首次远端执行待观察 |
-| 覆盖率门禁 | A | Go 全仓 statements/functions 100%，无例外；前端 20 文件四维 100%，无例外 | Go 无原生 branch 指标，已记录 |
+| 覆盖率门禁 | A | Go 全仓 statements/functions 100%，无例外；前端 23 文件四维 100%，无例外 | Go 无原生 branch 指标，已记录 |
 
 ## 评分规则
 

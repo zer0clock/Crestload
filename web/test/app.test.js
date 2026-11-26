@@ -61,7 +61,7 @@ test('main boots the shell, loads info and renders the home page', async () => {
   await boot();
   assert.equal(window.__gostress.ready, true);
   assert.ok(window.__gostress.router);
-  assert.equal(window.__gostress.router.routes.length, 8);
+  assert.equal(window.__gostress.router.routes.length, 11);
   assert.equal(document.getElementById('crumb-current').textContent, '概览');
   assert.equal(document.title, '概览 · gostress Mission Control');
   assert.equal(document.getElementById('app-version').textContent, 'v1.2.3');
@@ -282,10 +282,15 @@ test('route helpers normalise missing navigation context', () => {
   assert.equal(crumbFor(null), '概览');
   assert.equal(crumbFor({}), '概览');
   assert.equal(crumbFor({ path: '/runs/' }), '运行 / ');
+  assert.equal(crumbFor({ path: '/scenario' }), '场景');
+  assert.equal(crumbFor({ path: '/scenario/new' }), '场景 / 新建');
+  assert.equal(crumbFor({ path: '/scenario/x' }), '场景 / 编辑');
   updateNav(null);
   assert.equal(document.querySelector('#side-nav a[data-nav="home"]').getAttribute('aria-current'), 'page');
   updateNav({ path: '/scripts' });
   assert.equal(document.querySelector('#side-nav a[data-nav="scripts"]').getAttribute('aria-current'), 'page');
+  updateNav({ path: '/scenario/sc1' });
+  assert.equal(document.querySelector('#side-nav a[data-nav="scenario"]').getAttribute('aria-current'), 'page');
   setConnection('weird');
   assert.equal(document.getElementById('conn-text').textContent, '连接中');
   assert.equal(document.getElementById('conn-status').className, 'conn-status conn-weird');
@@ -341,7 +346,7 @@ test('boot tolerates a minimal shell and missing optional payloads', async () =>
   await clock.flush();
   assert.equal(window.__gostress.ready, true);
   assert.equal(window.__gostress.version, '2.0.0');
-  assert.equal(window.__gostress.router.routes.length, 8);
+  assert.equal(window.__gostress.router.routes.length, 11);
 });
 
 test('about failures leave the version badge untouched', async () => {

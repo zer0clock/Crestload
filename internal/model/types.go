@@ -343,6 +343,8 @@ type ValidationSummary struct {
 	Tasks        int `json:"tasks"`
 	Requests     int `json:"requests"`
 	Transactions int `json:"transactions"`
+	Connections  int `json:"connections,omitempty"`
+	Endpoints    int `json:"endpoints,omitempty"`
 }
 
 // ValidationResult is returned by POST /api/v1/scripts/validate.

@@ -18,13 +18,15 @@ import (
 
 // Compiled is a validated scenario/script ready to run.
 type Compiled struct {
-	info    model.ScriptInfo
-	summary model.ValidationSummary
-	content string
-	baseURL string
-	env     func(string) string
-	scn     *scenario.Scenario
-	program *script.Program
+	info            model.ScriptInfo
+	summary         model.ValidationSummary
+	content         string
+	baseURL         string
+	requiresBaseURL bool
+	env             func(string) string
+	scn             *scenario.Scenario
+	program         *script.Program
+	connections     map[string]exec.Connection
 }
 
 // Validate validates raw script content for the API/CLI. It never starts a run.
@@ -55,21 +57,30 @@ func Compile(src model.Script, cfg model.RunConfig, env func(string) string) (*C
 	if info.Hash == "" {
 		info.Hash = store.HashContent(src.Content)
 	}
-	baseURL, err := resolveBaseURL(src.Type, src.Content, cfg, env)
-	if err != nil {
-		return nil, err
-	}
 	switch src.Type {
 	case model.ScriptTypeYAML:
 		scn, err := scenario.Parse([]byte(src.Content))
 		if err != nil {
 			return nil, err
 		}
+		baseURL, err := resolveYAMLBaseURL(scn, cfg, env)
+		if err != nil {
+			return nil, err
+		}
+		connections, err := scn.ResolveConnections(env)
+		if err != nil {
+			return nil, err
+		}
 		return &Compiled{
 			info: info, summary: scn.Summary, content: src.Content,
-			baseURL: baseURL, env: env, scn: scn,
+			baseURL: baseURL, requiresBaseURL: scn.RequiresBaseURL, env: env, scn: scn,
+			connections: connections,
 		}, nil
 	case model.ScriptTypeStarlark:
+		baseURL, err := resolveStarlarkBaseURL(cfg, env)
+		if err != nil {
+			return nil, err
+		}
 		prog, err := script.Compile(src.Content, script.Options{
 			Filename: src.Name, BaseURL: baseURL,
 		})
@@ -78,23 +89,19 @@ func Compile(src model.Script, cfg model.RunConfig, env func(string) string) (*C
 		}
 		return &Compiled{
 			info: info, summary: model.ValidationSummary{Tasks: len(prog.Tasks())},
-			content: src.Content, baseURL: baseURL, env: env, program: prog,
+			content: src.Content, baseURL: baseURL, requiresBaseURL: true, env: env, program: prog,
 		}, nil
 	default:
 		return nil, fmt.Errorf("unsupported script type %q", src.Type)
 	}
 }
 
-func resolveBaseURL(scriptType model.ScriptType, content string, cfg model.RunConfig, env func(string) string) (string, error) {
+func resolveYAMLBaseURL(scn *scenario.Scenario, cfg model.RunConfig, env func(string) string) (string, error) {
 	if strings.TrimSpace(cfg.BaseURL) != "" {
 		return strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"), nil
 	}
-	if scriptType != model.ScriptTypeYAML {
-		return "", fmt.Errorf("base_url is required for Starlark scripts")
-	}
-	scn, err := scenario.Parse([]byte(content))
-	if err != nil {
-		return "", err
+	if !scn.RequiresBaseURL {
+		return "", nil
 	}
 	if scn.BaseURL == nil {
 		return "", fmt.Errorf("base_url is required (set it in the run config or scenario defaults)")
@@ -110,6 +117,13 @@ func resolveBaseURL(scriptType model.ScriptType, content string, cfg model.RunCo
 	return strings.TrimRight(base, "/"), nil
 }
 
+func resolveStarlarkBaseURL(cfg model.RunConfig, env func(string) string) (string, error) {
+	if strings.TrimSpace(cfg.BaseURL) != "" {
+		return strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/"), nil
+	}
+	return "", fmt.Errorf("base_url is required for Starlark scripts")
+}
+
 // Info returns the immutable script identity.
 func (c *Compiled) Info() model.ScriptInfo { return c.info }
 
@@ -122,10 +136,13 @@ func (c *Compiled) Content() string { return c.content }
 // BaseURL returns the effective target base URL.
 func (c *Compiled) BaseURL() string { return c.baseURL }
 
+// RequiresBaseURL reports whether the compiled scenario needs a base URL.
+func (c *Compiled) RequiresBaseURL() bool { return c.requiresBaseURL }
+
 // NewFactory returns a per-run executor factory.
 func (c *Compiled) NewFactory(cfg model.RunConfig, runID string) (engine.Factory, error) {
 	if c.scn != nil {
-		return engine.NewYAMLFactory(c.scn, cfg, c.env, runID, c.baseURL), nil
+		return engine.NewYAMLFactoryWithConnections(c.scn, c.connections, cfg, c.env, runID, c.baseURL), nil
 	}
 	if c.program != nil {
 		return &starlarkFactory{program: c.program}, nil

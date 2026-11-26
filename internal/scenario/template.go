@@ -107,6 +107,21 @@ func (t *Template) Static() (string, bool) {
 // Raw returns the original template text.
 func (t *Template) Raw() string { return t.raw }
 
+// Placeholders returns the placeholder names referenced by the template, in
+// source order. Defaults are not included. The returned slice is a copy.
+func (t *Template) Placeholders() []string {
+	if t.static {
+		return nil
+	}
+	out := make([]string, 0, len(t.parts))
+	for _, p := range t.parts {
+		if p.name != "" {
+			out = append(out, p.name)
+		}
+	}
+	return out
+}
+
 // Render evaluates the template. Missing variables without a default are an
 // error; callers should treat that as a scenario failure, not a target failure.
 func (t *Template) Render(ctx *RenderContext) (string, error) {

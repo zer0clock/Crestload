@@ -26,6 +26,7 @@
 ## 规格与产品
 
 - [产品规格索引](product-specs/index.md)
+- [多协议场景构建器规格](product-specs/multi-protocol-scenario-builder.md)
 - [产品常识](PRODUCT_SENSE.md)
 
 ## 质量与运维
@@ -42,7 +43,8 @@
 
 - [API](api.md)
 - [指标口径](metrics.md)
-- [YAML 场景](scenarios.md)
+- [YAML 场景（含 v2 多协议）](scenarios.md)
+- [多协议连接与接口语义](protocols.md)
 - [Starlark 脚本](scripts.md)
 - [内部包契约](internal-contracts.md)
 - [v1.1 前端/后端契约](v1.1-contract.md)

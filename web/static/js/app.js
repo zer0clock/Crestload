@@ -8,12 +8,14 @@ import { hostPage } from './pages/host.js';
 import { historyPage } from './pages/history.js';
 import { reportPage } from './pages/report.js';
 import { runPage } from './pages/run.js';
+import { scenarioPage } from './pages/scenario.js';
 import { scriptsPage } from './pages/scripts.js';
 import { Router } from './router.js';
 import { getTheme, initTheme, onThemeChange, toggleTheme } from './theme.js';
 
 const NAV_MATCHERS = {
   home: (path) => path === '/',
+  scenario: (path) => path === '/scenario' || path.startsWith('/scenario/'),
   scripts: (path) => path === '/scripts' || path.startsWith('/scripts/'),
   host: (path) => path === '/host',
   history: (path) => path === '/history' || path.startsWith('/report/') || path.startsWith('/runs/'),
@@ -39,6 +41,9 @@ export function crumbFor(current) {
   const path = current && current.path ? current.path : '/';
   const params = (current && current.params) || {};
   if (path === '/') return '概览';
+  if (path === '/scenario') return '场景';
+  if (path === '/scenario/new') return '场景 / 新建';
+  if (path.startsWith('/scenario/')) return '场景 / 编辑';
   if (path === '/scripts') return '脚本';
   if (path === '/scripts/new') return '脚本 / 新建';
   if (path.startsWith('/scripts/')) return '脚本 / 编辑';
@@ -261,6 +266,9 @@ export function main() {
 
   router
     .add('/', homePage)
+    .add('/scenario', scenarioPage)
+    .add('/scenario/new', scenarioPage)
+    .add('/scenario/:id', scenarioPage)
     .add('/scripts', scriptsPage)
     .add('/scripts/new', scriptsPage)
     .add('/scripts/:id', scriptsPage)

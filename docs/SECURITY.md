@@ -22,3 +22,11 @@
 ## 报告漏洞
 
 通过私有渠道联系 maintainers；不要在公开 issue 中贴敏感目标/凭据。
+
+## 多协议连接（v1.2）
+
+- MySQL/ClickHouse/Kafka 的 host、user、password、DSN 参数保存在脚本 content 中；脚本内容会随报告保存。
+- 优先使用 {{env.NAME}} 模板；构建器对明文字面量密码给出 warning，但不会阻止保存。
+- 连接字段禁止 {{vu.*}}/{{vars.*}}/{{run.*}}，避免运行期把凭据写入指标/日志。
+- 错误样例会截断，驱动错误不主动拼接密码/DSN；但第三方库错误文本仍可能包含主机信息，报告只应分享给可信对象。
+- TLS：支持 true/skip-verify；不支持自定义 CA/mTLS/Kerberos。生产环境建议在受控网络内使用并避免 skip-verify。

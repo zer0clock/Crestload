@@ -71,7 +71,7 @@ func TestParseScenarioLimits(t *testing.T) {
 		src  string
 		want string
 	}{
-		{"version", "version: 2\nflows: []\n", "unsupported scenario version"},
+		{"version", "version: 3\nflows: []\n", "unsupported scenario version"},
 		{"scenario name", "version: 1\nname: " + longName + "\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n", "name is too long"},
 		{"base url template", "version: 1\ndefaults: {base_url: \"{{unclosed\"}\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n", "defaults.base_url"},
 		{"variable template", "version: 1\nvariables: {x: \"{{unclosed\"}\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n", "variables.x"},

@@ -12,7 +12,7 @@ import {
   submit,
   teardownPage,
 } from '../helpers/page-harness.js';
-import { ABOUT, HOST, RUNS, SCRIPTS, SYSTEM } from '../helpers/fixtures.js';
+import { ABOUT, HOST, RUNS, SCRIPTS, SCRIPT_SUMMARY, SYSTEM } from '../helpers/fixtures.js';
 import { homePage } from '../../static/js/pages/home.js';
 
 let clock;
@@ -31,7 +31,7 @@ function boot(routes, options = {}) {
     [/\/api\/v1\/runs\/active$/, options.active || { run_id: 'r1', name: 'active', status: 'running' }],
     [/\/api\/v1\/runs$/, { run_id: 'r1' }],
   ]);
-  const ctx = makeCtx({ path: '/' });
+  const ctx = makeCtx({ path: '/', query: options.query });
   navigations = ctx.navigations;
   cleanup = renderPage(homePage, document.getElementById('app-main'), ctx.ctx);
   return clock.flush();
@@ -62,6 +62,17 @@ test('home renders the launch form, host card and recent runs', async () => {
   assert.match(hostHealth.textContent, /警告/);
   assert.match(document.getElementById('home-cpu-value').textContent, /25\.0%/);
   assert.match(document.getElementById('home-mem-value').textContent, /50\.0%/);
+});
+
+test('home preselects a script from the query string', async () => {
+  await boot([
+    [/\/api\/v1\/system$/, SYSTEM],
+    [/\/api\/v1\/scripts\?limit=200/, { items: [SCRIPT_SUMMARY, Object.assign({}, SCRIPT_SUMMARY, { id: 's2', name: 'other.yaml' })], total: 2 }],
+    [/\/api\/v1\/runs\?limit=8/, RUNS],
+    [/\/api\/v1\/host\?window=60/, HOST],
+    [/\/api\/v1\/runs\/active$/, null],
+  ], { query: 'script=s2' });
+  assert.equal(document.getElementById('f-script').value, 's2');
 });
 
 test('home renders empty recent runs and script fallbacks', async () => {

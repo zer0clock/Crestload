@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { setupDom, teardownDom } from './helpers/env.js';
 import {
   confirmDialog,
+  downloadFile,
   readFileText,
   setBusy,
   showEmpty,
@@ -233,5 +234,27 @@ test('readFileText rejects when FileReader fails', async () => {
     assert.equal(await readFileText({ name: 'x.yaml' }), '');
   } finally {
     globalThis.FileReader = original;
+  }
+});
+test('downloadFile creates a blob link and tolerates missing revokeObjectURL', async () => {
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const originalClick = window.HTMLAnchorElement.prototype.click;
+  const downloads = [];
+  URL.createObjectURL = () => 'blob:download';
+  URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function clickAnchor() { downloads.push(this.download); };
+  try {
+    downloadFile('a.txt', 'hello', 'text/plain');
+    assert.deepEqual(downloads, ['a.txt']);
+    URL.revokeObjectURL = undefined;
+    downloadFile('b.txt', 'world');
+    downloadFile('c.txt', null);
+    assert.deepEqual(downloads, ['a.txt', 'b.txt', 'c.txt']);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  } finally {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    window.HTMLAnchorElement.prototype.click = originalClick;
   }
 });

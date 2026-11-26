@@ -83,6 +83,7 @@ func (fakeRuntime) Info() model.ScriptInfo {
 func (fakeRuntime) Summary() model.ValidationSummary { return model.ValidationSummary{Flows: 1} }
 func (fakeRuntime) Content() string                  { return "version: 1" }
 func (fakeRuntime) BaseURL() string                  { return "http://127.0.0.1:1" }
+func (fakeRuntime) RequiresBaseURL() bool            { return true }
 func (fakeRuntime) NewFactory(model.RunConfig, string) (engine.Factory, error) {
 	return fakeFactory{}, nil
 }

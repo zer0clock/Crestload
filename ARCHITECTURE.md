@@ -4,9 +4,10 @@
 
 ## 1. 系统概览
 
-gostress 是单机 HTTP 压测工具：一个 Go 二进制同时提供 CLI（serve/run/validate/selftest）和
-内嵌 Web UI。它用 YAML/Starlark 描述业务事务，按 VU 模型发压，分别统计 QPS 与 TPS，并在
-运行时监控 gostress 进程与整台压测机的资源，避免把压测机瓶颈误判为目标服务瓶颈。
+gostress 是单机多协议压测工具：一个 Go 二进制同时提供 CLI（serve/run/validate/selftest）和
+内嵌 Web UI。它用 YAML/Starlark 描述业务事务，支持 HTTP、WebSocket、MySQL、ClickHouse、Kafka
+五类接口，按 VU 模型对多个加权事务发压，分别统计 QPS 与 TPS，并在运行时监控 gostress 进程与
+整台压测机的资源，避免把压测机瓶颈误判为目标服务瓶颈。
 
 ## 2. 组件/分层图
 
@@ -20,6 +21,8 @@ flowchart TB
   CONTROL --> ENGINE["internal/engine VU/HTTP 执行"]
   CONTROL --> STORE
   ENGINE --> EXEC["internal/exec 运行时边界"]
+  ENGINE --> PROTO["internal/proto 协议驱动"]
+  PROTO --> EXEC
   ENGINE --> SCENARIO["internal/scenario YAML IR"]
   RUNTIME["internal/runtime 编译适配"] --> ENGINE
   RUNTIME --> SCRIPT["internal/script Starlark"]
@@ -44,7 +47,8 @@ flowchart TB
 | execution | internal/scenario | YAML 场景解析、校验、模板、提取/断言、编译 |
 | execution | internal/script | Starlark 运行时、任务/钩子、HTTP 内置函数 |
 | execution | internal/runtime | 把存储脚本编译成 engine 可执行的 Runtime |
-| execution | internal/engine | VU goroutine、spawner、HTTP 驱动、事务记账 |
+| execution | internal/engine | VU goroutine、spawner、事务记账、协议 Host 指标记录 |
+| execution | internal/proto | WebSocket/MySQL/ClickHouse/Kafka 驱动、run/VU 级连接资源 |
 | telemetry | internal/metrics | 请求/事务计数、HDR 延迟、1s 序列、快照 |
 | telemetry | internal/health | runtime/metrics 进程健康、阈值、预检 |
 | telemetry | internal/hostmon | 整机 CPU/内存/磁盘/网络/IO 采样、主机健康、预检 |
@@ -60,7 +64,7 @@ flowchart TB
 | 层 | 说明 | 当前包 |
 |---|---|---|
 | foundation | 无业务编排；只能被其他层依赖 | model, exec, platform, version |
-| execution | 发压与脚本执行；只依赖 foundation | scenario, script, runtime, engine |
+| execution | 发压与脚本执行；只依赖 foundation | scenario, script, runtime, engine, proto |
 | telemetry | 指标与健康采集；只依赖 foundation | metrics, health, hostmon |
 | persistence | 文件存储；只依赖 foundation | store |
 | orchestration | 单运行生命周期；通过接口注入 execution/telemetry/persistence | control |
@@ -93,7 +97,8 @@ flowchart TB
 - 日志：生产 internal 代码只用注入的 *slog.Logger；cmd/examples 可用 stdout/stderr。
 - 错误：API 统一 {error:{code,message}}；CLI 返回明确错误；热路径不记录日志/JSON/错误文本。
 - 请求热路径：engine 每请求只做计数/直方图，不加锁、不开 channel、不做 JSON。
-- 指标：QPS 计目标侧请求；TPS 计完成事务；generator_error 不计入目标吞吐。
+- 指标：QPS 计目标侧请求/协议操作；TPS 计完成事务；generator_error 不计入目标吞吐。
+- 协议资源：MySQL/CK/Kafka producer 为 run 级共享；WebSocket/Kafka consumer 为 VU 级，停止时关闭。
 - 健康：internal/health 是进程级；internal/hostmon 是整机级；两者在报告里分开。
 - 配置：RunConfig.Normalize/Validate 只在边界调用；报告存 redacted 配置。
 - 前端：零构建 ES module；SSE 增量；ECharts 本地 vendor；无 CDN/无外部字体。
@@ -102,9 +107,9 @@ flowchart TB
 
 1. 启动：cmd/gostress serve -> store 打开 data -> hostmon.Start -> control.Manager -> api.New ->
    embedded UI。主机采样与是否有运行无关。
-2. 运行：api POST /runs -> control.Start -> runtime.Compile -> engine.New -> VU goroutines ->
-   exec.Host 发 HTTP -> metrics.Collector；control 1s tick 采样 health/host 并发布
-   snapshot + point SSE。
+2. 运行：api POST /runs -> control.Start -> runtime.Compile（解析 v2 连接）-> engine.New ->
+   VU goroutines -> exec.Host 发 HTTP 或 exec.ProtocolHost 走 proto 驱动 -> metrics.Collector；
+   control 1s tick 采样 health/host 并发布 snapshot + point SSE。
 3. 报告：engine 结束 -> control.finish -> collector.FinalSnapshot -> store.FinishRun ->
    API /report 返回带 environment/script/generator.system 的 Report。
 
@@ -117,6 +122,7 @@ flowchart TB
 5. 系统指标不可用必须 available=false，不得伪造成 0。 -> hostmon 单测 + UI N/A 渲染。
 6. 报告 JSON 只做增量字段，旧报告可解析。 -> model 单测 + 旧报告 UI 分支 + acceptance。
 7. 前端不依赖 CDN/构建步骤。 -> CI 检查静态资源 + check-ui。
+8. 协议连接资源必须按 run/VU 生命周期关闭，不得泄漏 goroutine/socket。 -> proto 单测 + engine VU 清理测试。
 
 ## 9. 已知偏差
 
@@ -133,7 +139,9 @@ flowchart TB
 | 新增/修改 HTTP API | internal/api 的 handler + routes；契约在 internal/model | docs/api.md、docs/v1.1-contract.md、api 测试 |
 | 运行生命周期/单活动 run | internal/control；状态类型在 model | control/api 测试、docs/operations.md |
 | VU/HTTP/事务执行 | internal/engine；边界在 exec | engine/exec 测试、docs/metrics.md |
-| YAML 场景/校验 | internal/scenario | docs/scenarios.md、scenario 测试 |
+| YAML 场景/校验 | internal/scenario | docs/scenarios.md、docs/protocols.md、scenario 测试 |
+| 协议连接/端点/执行 | internal/scenario（编译）、internal/proto（驱动） | docs/protocols.md、proto 测试 |
+| 图形化场景构建器 | web/static/js/pages/scenario.js、scenario-model/validate | docs/FRONTEND.md、ui-design.md、Node 测试 |
 | Starlark 内置/沙箱 | internal/script | docs/scripts.md、script 测试 |
 | 指标/延迟/序列 | internal/metrics | docs/metrics.md、metrics 测试 |
 | 进程/主机健康 | internal/health、internal/hostmon | docs/metrics.md、operations.md、测试 |

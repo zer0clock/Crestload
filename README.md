@@ -1,6 +1,8 @@
 # gostress
 
-**Go 单机高性能 HTTP 压测工具**：Locust 式的使用体验，复杂事务、QPS/TPS 分离、Web 配置与脚本导入，并内置“压测机自身健康监控”，避免把压测机瓶颈误判为服务端瓶颈。
+**Go 单机高性能多协议压测工具**：Locust 式的使用体验，支持 HTTP/WebSocket/MySQL/ClickHouse/Kafka、
+图形化场景构建、复杂事务、QPS/TPS 分离、脚本导入导出，并内置“压测机自身健康监控”，
+避免把压测机瓶颈误判为服务端瓶颈。
 
 ![概览](docs/screenshots/home-dark.png)
 
@@ -12,8 +14,11 @@
 
 - **单二进制**：Go 1.27.4，纯 Go 依赖，前端零构建内嵌，CGO_ENABLED=0 可构建。
 - **高吞吐**：VU goroutine 池、连接复用、低分配热路径、1 秒聚合、SSE 推送。
+- **多协议与图形化构建**：
+  - 场景构建器（#/scenario）：图形化配置接口、连接、事务，支持导出/导入 v2 JSON。
+  - WebSocket、MySQL 查询/执行、ClickHouse HTTP 查询、Kafka produce/consume；加权多事务压测。
 - **复杂事务**：
-  - YAML 声明式场景：加权 flow、顺序步骤、transaction、思考时间、JSON/Header/正则提取、状态/JSON/body 断言。
+  - YAML 声明式场景：加权 flow、顺序步骤、transaction、思考时间、JSON/Header/正则提取、状态/JSON/body 断言；v2 用 connections/endpoints/transactions。
   - Starlark 脚本：条件、循环、加权任务、VU 生命周期钩子、Token/Cookie 会话。
 - **QPS / TPS 分离**：HTTP 请求吞吐与业务事务吞吐分别统计；成功/失败/生成端错误分别计数。
 - **压测机可信度**：
@@ -90,7 +95,8 @@ Starlark 示例：
 | 路由 | 说明 |
 |---|---|
 | #/ | 压测配置：脚本、base_url、users/spawn_rate/duration、高级 HTTP、变量、seed |
-| #/scripts | 脚本管理：列表、编辑（行号）、上传、校验、示例、删除 |
+| #/scenario | 图形化场景构建器：事务/接口/连接/设置、校验、导出/导入、一键压测 |
+| #/scripts | 脚本管理：列表、编辑（行号）、上传、导出、校验、示例、删除 |
 | #/runs/{id} | 实时看板：QPS/TPS 分卡、P95/P99、请求/事务/错误表、5 张 SVG 图、健康横幅、停止/中止 |
 | #/host | 压测机系统监控：CPU/内存/磁盘/网络/IO/进程，1m/5m/15m 趋势，无需启动压测 |
 | #/history | 历史记录、报告、导出 ZIP、删除 |
@@ -112,8 +118,9 @@ Starlark 示例：
 cmd/gostress          CLI: serve/run/validate/selftest/version
 internal/api          REST + SSE + 静态资源
 internal/control      单 active run 状态机、报告落盘
-internal/engine       VU、spawner、HTTP、YAML 执行器、事务
-internal/scenario     YAML IR/解析/校验/模板/断言
+internal/engine       VU、spawner、YAML 执行器、事务、协议 Host 指标
+internal/proto        WebSocket/MySQL/ClickHouse/Kafka 驱动与连接资源
+internal/scenario     YAML IR/解析/校验/模板/断言、v2 连接/接口/事务编译
 internal/script       Starlark 运行时
 internal/metrics      计数、HDR、1s 序列、快照
 internal/health       runtime/metrics 进程健康监控、预检
@@ -128,7 +135,8 @@ docs/                 场景/脚本/指标/API/运维/基准文档
 
 ## 文档索引
 
-- [场景 YAML 语法](docs/scenarios.md)
+- [场景 YAML 语法（含 v2）](docs/scenarios.md)
+- [多协议连接与接口语义](docs/protocols.md)
 - [Starlark API](docs/scripts.md)
 - [指标与健康口径](docs/metrics.md)
 - [REST API / SSE](docs/api.md)
@@ -160,7 +168,8 @@ node scripts/harness/check-all.mjs   # 分层/文件大小/日志/文档/Go 100%
 
 - 初版为单机单进程；单目标 HTTP/1.1 并发连接受 Windows 临时端口（本机约 16,384）限制；更大并发需 v2 分布式/多源 IP。
 - 不兼容直接运行 Locust/Python locustfile.py；使用 YAML 或 Starlark。
-- 无开放环恒定 QPS、CSV 参数化、gRPC/WebSocket、鉴权（v1.1+ 路线）。
+- 无开放环恒定 QPS、CSV 参数化、gRPC、鉴权（v1.1+ 路线）；WebSocket/MySQL/CK/Kafka 已支持。
+- 多协议不支持 mTLS/Kerberos/自定义 CA；Kafka 仅 produce/consume。
 - Web UI 无鉴权，默认只监听 127.0.0.1；**不要直接暴露公网**。
 - Starlark 解释器有 CPU 开销；极限吞吐优先 YAML（健康监控会暴露脚本开销）。
 

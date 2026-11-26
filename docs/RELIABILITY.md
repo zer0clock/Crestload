@@ -30,3 +30,14 @@
 ## 非目标
 
 - 当前无高可用/多副本/分布式压测；不承诺跨重启保留主机监控历史（仅 15 分钟内存环）。
+
+## 多协议运行（v1.2）
+
+| 场景 | 行为 |
+|---|---|
+| MySQL/CK/Kafka 连接失败 | 首次使用即报 target/generator 错误；运行继续，错误表可见 |
+| 连接池/consumer 资源耗尽 | 按 generator_error 记录；不影响其他事务 |
+| WebSocket 断线 | 非 reuse 自动关闭；reuse 连接在错误时关闭，下次重连 |
+| Kafka 无消息 | min_records>0 记 target_error（kafka_empty），=0 成功 |
+| 运行停止/崩溃 | VU 关闭 WS/consumer，factory 关闭 pool/producer/CK client；下次 serve 标记 interrupted |
+| 纯协议场景无 base_url | 允许启动；HTTP 相对路径场景仍拒绝 |

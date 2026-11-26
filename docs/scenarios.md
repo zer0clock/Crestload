@@ -157,3 +157,113 @@ variables:
 - examples/shop.yaml（登录、Token 提取、加权 browse/checkout、两个事务）
 - examples/error.yaml（期望 404 + body 断言）
 - examples/benchmark.yaml（无障碍吞吐基准）
+
+## v2 多协议场景（v1.2）
+
+v2 用 connections + endpoints + transactions 描述多协议业务；v1 YAML/Starlark 完全保留。
+图形化构建器保存的就是 v2 JSON（JSON 是合法 YAML），因此同一份脚本既可被构建器编辑，也可被
+validate/run/API 直接执行。
+
+### 顶层结构
+
+~~~yaml
+version: 2
+name: 订单链路
+description: ""
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 10000
+  headers: {Content-Type: application/json}
+variables:
+  user: "u-{{vu.id}}"
+connections: [...]      # 见 docs/protocols.md
+endpoints: [...]        # 具名接口，按协议配置
+transactions: [...]     # 带权重的事务
+~~~
+
+v2 与 v1 互斥：v2 不允许 flows，v1 不允许 connections/endpoints/transactions。
+默认值/变量/模板语法与 v1 相同；defaults.headers 只作用于 HTTP 接口。
+
+### connections
+
+每个连接有唯一 name 与 kind（mysql/clickhouse/kafka），并包含一个同名的配置块。
+完整字段、默认值与安全建议见 [protocols.md](protocols.md)。
+
+### endpoints
+
+每个 endpoint 有唯一 name（指标名）与 protocol，恰好一个协议块：
+
+~~~yaml
+endpoints:
+  - name: login
+    protocol: http
+    http: {method: POST, path: /login, body: '{"user":"{{user}}"}', expect: {status: 200}}
+  - name: read-user
+    protocol: mysql
+    mysql:
+      connection: mysql-main
+      mode: query
+      sql: "SELECT id FROM users WHERE id = ?"
+      args: ["1"]
+      max_rows: 100
+  - name: ws-ping
+    protocol: websocket
+    websocket:
+      url: "ws://127.0.0.1:8080/ws"
+      send_type: text
+      send: '{"type":"ping"}'
+      expect: {body_contains: pong}
+      reuse: false
+  - name: ck-count
+    protocol: clickhouse
+    clickhouse: {connection: ck-main, query: "SELECT count() AS n FROM events"}
+  - name: kafka-emit
+    protocol: kafka
+    kafka:
+      connection: kafka-main
+      action: produce
+      topic: loadtest
+      key: "{{user}}"
+      value: '{"id":"{{uuid}}"}'
+~~~
+
+### transactions
+
+每个事务有唯一 name、weight、可选 wait_ms、continue_on_error，步骤按顺序引用接口：
+
+~~~yaml
+transactions:
+  - name: browse
+    weight: 3
+    wait_ms: {min_ms: 100, max_ms: 300}
+    steps:
+      - endpoint: login
+      - endpoint: ws-ping
+      - sleep: {min_ms: 10, max_ms: 20}
+  - name: checkout
+    weight: 1
+    continue_on_error: false
+    steps:
+      - endpoint: login
+      - endpoint: ck-count
+      - endpoint: kafka-emit
+~~~
+
+- 每个事务编译为一个 Flow + 显式 TransactionStep，TPS 使用用户事务名（不是 flow:name）。
+- VU 每轮按 weight 加权选一个事务；wait_ms 在事务结束后生效。
+- continue_on_error 在事务级与 endpoint 级都可用；步骤也支持 sleep/set。
+- 事务步骤不支持嵌套 transaction/request；需要 HTTP 原生步骤请用 endpoint 或 v1。
+
+### base_url
+
+- v2 纯 WS/MySQL/ClickHouse/Kafka 场景允许 base_url 为空。
+- 存在 HTTP 相对路径时必须有 base_url（运行配置覆盖或 defaults）。
+- 所有 HTTP path 都是绝对 http(s) URL 时也可为空。
+
+### 校验与限制
+
+- 严格 YAML/JSON 解码；未知字段报错。
+- 未知连接引用、kind/protocol 不匹配、重复名、空事务/接口、错误 enum、超限都会给出错误路径。
+- 未使用的 endpoint/connection 给出 warning；连接密码为明文字面量时给出安全 warning。
+- v2 示例：examples/multi-protocol.yaml、examples/multi-protocol.scenario.json。
+- 图形化构建器：#/scenario，保存为 v2 JSON；导入只接受构建器导出的 JSON，手写 YAML 用源码编辑器。

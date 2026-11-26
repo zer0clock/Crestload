@@ -64,6 +64,7 @@ type Runtime interface {
 	Summary() model.ValidationSummary
 	Content() string
 	BaseURL() string
+	RequiresBaseURL() bool
 	NewFactory(cfg model.RunConfig, runID string) (engine.Factory, error)
 }
 
@@ -148,9 +149,9 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 	if baseURL == "" && cfg.BaseURL != "" {
 		baseURL = cfg.BaseURL
 	}
-	if baseURL == "" {
+	if err := requireBaseURL(rt, baseURL); err != nil {
 		m.clearReservation()
-		return model.Snapshot{}, fmt.Errorf("%w: base_url is required", ErrInvalid)
+		return model.Snapshot{}, err
 	}
 	runID := store.NewRunID()
 	name := cfg.Name
@@ -555,7 +556,6 @@ func (m *Manager) publish(st *runState, event model.Event) {
 		select {
 		case ch <- event:
 		default:
-			// Drop the oldest event for slow consumers.
 			select {
 			case <-ch:
 			default:

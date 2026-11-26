@@ -9,12 +9,15 @@ import (
 )
 
 type yamlScenario struct {
-	Version     int               `yaml:"version"`
-	Name        string            `yaml:"name"`
-	Description string            `yaml:"description"`
-	Defaults    *yamlDefaults     `yaml:"defaults"`
-	Variables   map[string]string `yaml:"variables"`
-	Flows       []*yamlFlow       `yaml:"flows"`
+	Version      int                   `yaml:"version"`
+	Name         string                `yaml:"name"`
+	Description  string                `yaml:"description"`
+	Defaults     *yamlDefaults         `yaml:"defaults"`
+	Variables    map[string]string     `yaml:"variables"`
+	Flows        []*yamlFlow           `yaml:"flows"`
+	Connections  []*yamlConnection     `yaml:"connections"`
+	Endpoints    []*yamlEndpoint       `yaml:"endpoints"`
+	Transactions []*yamlTransactionDef `yaml:"transactions"`
 }
 
 type yamlDefaults struct {
@@ -42,6 +45,8 @@ type yamlStep struct {
 	Transaction *yamlTransaction `yaml:"-"`
 	Sleep       *yamlSleep       `yaml:"-"`
 	Set         *yamlSet         `yaml:"-"`
+	Endpoint    string           `yaml:"-"`
+	hasEndpoint bool
 }
 
 func (s *yamlStep) UnmarshalYAML(node *yaml.Node) error {
@@ -78,12 +83,18 @@ func (s *yamlStep) UnmarshalYAML(node *yaml.Node) error {
 				return err
 			}
 			n++
+		case "endpoint":
+			if err := val.Decode(&s.Endpoint); err != nil {
+				return fmt.Errorf("line %d: endpoint must be a string", node.Content[i].Line)
+			}
+			s.hasEndpoint = true
+			n++
 		default:
 			return fmt.Errorf("line %d: unknown step field %q", node.Content[i].Line, key)
 		}
 	}
 	if n != 1 {
-		return fmt.Errorf("line %d: step must contain exactly one of request/transaction/sleep/set", node.Line)
+		return fmt.Errorf("line %d: step must contain exactly one of request/transaction/sleep/set/endpoint", node.Line)
 	}
 	return nil
 }

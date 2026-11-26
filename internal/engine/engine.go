@@ -14,6 +14,7 @@ import (
 
 	"gostress/internal/exec"
 	"gostress/internal/model"
+	"gostress/internal/proto"
 )
 
 // Recorder is the metrics sink used by the engine. It must be safe for
@@ -52,9 +53,10 @@ type Config struct {
 
 // Engine owns the VU population and the shared HTTP client for one run.
 type Engine struct {
-	cfg    Config
-	logger *slog.Logger
-	client *httpClient
+	cfg       Config
+	logger    *slog.Logger
+	client    *httpClient
+	protocols *proto.Runtime
 
 	stopOnce sync.Once
 	stopCh   chan struct{}
@@ -93,6 +95,15 @@ func New(cfg Config) (*Engine, error) {
 		logger: cfg.Logger,
 		client: newHTTPClient(cfg.RunConfig),
 		stopCh: make(chan struct{}),
+	}
+	if provider, ok := cfg.Factory.(interface {
+		Protocols() (*proto.Runtime, error)
+	}); ok {
+		protocols, err := provider.Protocols()
+		if err != nil {
+			return nil, errors.New("engine: protocol runtime: " + err.Error())
+		}
+		e.protocols = protocols
 	}
 	return e, nil
 }
@@ -144,6 +155,9 @@ func (e *Engine) Run(ctx context.Context) error {
 	e.hardCancel()
 	e.wg.Wait()
 	e.client.closeIdle()
+	if closer, ok := e.cfg.Factory.(interface{ Close() }); ok {
+		closer.Close()
+	}
 	e.updateUsers()
 	return nil
 }
@@ -237,6 +251,7 @@ func (e *Engine) startVU(ctx context.Context) {
 			e.updateUsers()
 		}()
 		h := newVUHost(e, id)
+		defer h.closeProtocols()
 		ex, err := e.cfg.Factory.NewVU(id, h)
 		if err != nil {
 			e.recordVUError(ctx, h, "vu_init", err)

@@ -15,14 +15,17 @@
 - js/api.js：REST 封装；js/live.js：RunLive/HostLive SSE + 轮询降级 + 回填。
 - js/chart.js：ECharts 封装（LineChart/GaugeChart/ChartGroup，ResizeObserver，dispose）。
 - js/chart-data.js：SystemPoint -> 图表数据、断线回填合并。
-- js/format.js：数值/字节/时间格式化；js/dom.js：转义与 DOM 工具。
+- js/scenario-model.js：场景 v2 模型、导入/导出、引用维护；js/scenario-validate.js：客户端校验。
+- js/pages/scenario.js：图形化构建器（事务/接口/连接/场景设置、校验、导入导出）。
+- js/format.js：数值/字节/时间格式化；js/dom.js：转义与 DOM 工具（含文件下载）。
 
 ## 路由与数据流
 
 | 路由 | 数据 |
 |---|---|
 | #/ | GET /host?window=60 每 3s；脚本/运行列表 |
-| #/scripts | /scripts CRUD、/scripts/validate |
+| #/scenario | 场景列表；#/scenario/new 新建；#/scenario/{id} 图形化构建器：事务/接口/连接/设置 |
+| #/scripts | /scripts CRUD、/scripts/validate；脚本导出/导入 |
 | #/runs/{id} | GET /runs/{id}?series=600；SSE snapshot + point；停止/中止 |
 | #/host | GET /host?window=900；SSE /host/stream；1m/5m/15m |
 | #/history | /runs 分页/筛选 |
@@ -41,7 +44,7 @@
   pnpm install --frozen-lockfile
   node web/test/check-coverage.mjs
   ~~~
-- 门禁：20 个 web/static/js 文件 lines/branches/functions/statements 全部 100%，
+- 门禁：23 个 web/static/js 文件 lines/branches/functions/statements 全部 100%，
   例外为空；结果同时由 node scripts/harness/check-all.mjs 的 ui 检查执行。
 - 浏览器 E2E 验证：首页 2 图、运行页 9 图、压测机页 10 图、报告页 9 图，canvas 非空、
-  无 console error、1024/390 无横向溢出。
+  无 console error、1024/390 无横向溢出；构建器页面 1024/390 无横向溢出。

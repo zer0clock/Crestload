@@ -1,6 +1,7 @@
 # AGENTS.md
 
-gostress：Go 单机 HTTP 压测工具 + 内嵌 Web UI。人类负责方向，agent 负责实现与验证；
+gostress：Go 单机多协议压测工具（HTTP/WebSocket/MySQL/ClickHouse/Kafka）+ 内嵌 Web UI。
+人类负责方向，agent 负责实现与验证；
 仓库是唯一事实来源。
 
 ## 快速开始
@@ -21,7 +22,7 @@ node scripts/harness/check-all.mjs
 
 ## 架构速览
 
-单二进制：CLI/API -> control（单活动运行）-> engine（VU/HTTP）-> target。
+单二进制：CLI/API -> control（单活动运行）-> engine（VU/事务）-> exec/proto（HTTP/协议驱动）-> target。
 metrics/health/hostmon 采集，store 持久化；API 以 REST/SSE 输出，web 为内嵌静态资源。
 完整分层、依赖矩阵、不变量见 ARCHITECTURE.md。
 

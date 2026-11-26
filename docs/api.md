@@ -28,7 +28,8 @@ Base URL: `/api/v1`. All JSON unless noted. Error shape:
 Types come from `internal/model/types.go`:
 - Script: id,name,type,content,hash,size,created_at,updated_at
 - ScriptMeta: same without content
-- ValidationResult: valid,type,errors[{line,column,message}],warnings,summary{flows,tasks,requests,transactions}
+- ValidationResult: valid,type,errors[{line,column,message}],warnings,
+  summary{flows,tasks,requests,transactions,connections,endpoints}（后两个为增量字段，旧客户端可忽略）
 
 ## Runs
 
@@ -81,8 +82,8 @@ reconnects and fetches `GET /runs/{id}?series=600`.
 ## Static UI
 
 - `GET /` and any non-/api path serve `web/static/index.html`.
-- Hash routing in the frontend: `#/`, `#/scripts`, `#/scripts/{id}`,
-  `#/runs/{id}`, `#/history`, `#/report/{id}`.
+- Hash routing in the frontend: `#/`, `#/scenario`, `#/scenario/new`, `#/scenario/{id}`,
+  `#/scripts`, `#/scripts/{id}`, `#/runs/{id}`, `#/history`, `#/report/{id}`.
 - No external CDN/resources; everything is embedded.
 
 

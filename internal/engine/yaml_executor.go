@@ -12,23 +12,6 @@ import (
 	"gostress/internal/scenario"
 )
 
-// YAMLFactory builds VU executors for a compiled YAML scenario.
-type YAMLFactory struct {
-	scn     *scenario.Scenario
-	cfg     model.RunConfig
-	env     func(string) string
-	runID   string
-	baseURL string
-}
-
-// NewYAMLFactory creates a factory for a compiled YAML scenario.
-func NewYAMLFactory(scn *scenario.Scenario, cfg model.RunConfig, env func(string) string, runID, baseURL string) *YAMLFactory {
-	if env == nil {
-		env = func(string) string { return "" }
-	}
-	return &YAMLFactory{scn: scn, cfg: cfg, env: env, runID: runID, baseURL: baseURL}
-}
-
 // NewVU creates a YAML executor for one VU.
 func (f *YAMLFactory) NewVU(vuID int, host exec.Host) (Executor, error) {
 	rng := rand.New(rand.NewSource(f.cfg.Seed + int64(vuID)*2654435761))
@@ -132,6 +115,8 @@ func (x *yamlExecutor) execStep(ctx context.Context, st scenario.Step) (model.Ou
 		return x.execRequest(ctx, step)
 	case *scenario.TransactionStep:
 		return x.execTransaction(ctx, step)
+	case *scenario.ProtocolStep:
+		return x.execProtocol(ctx, step)
 	case *scenario.SleepStep:
 		if err := x.sleep(ctx, step.Min, step.Max); err != nil {
 			return model.OutcomeSuccess, err
@@ -278,10 +263,14 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 }
 
 func stepAllowsContinue(st scenario.Step) bool {
-	if r, ok := st.(*scenario.RequestStep); ok {
-		return r.ContinueOnError
+	switch s := st.(type) {
+	case *scenario.RequestStep:
+		return s.ContinueOnError
+	case *scenario.ProtocolStep:
+		return s.ContinueOnError
+	default:
+		return false
 	}
-	return false
 }
 
 func worseOutcome(a, b model.Outcome) model.Outcome {

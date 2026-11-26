@@ -10,6 +10,11 @@ func TestExamplesParse(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	jsonFiles, err := filepath.Glob("../../examples/*.scenario.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, jsonFiles...)
 	if len(files) == 0 {
 		t.Fatal("no example scenarios found")
 	}

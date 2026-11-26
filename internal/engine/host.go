@@ -75,13 +75,14 @@ type activeTx struct {
 }
 
 type vuHost struct {
-	eng     *Engine
-	vuID    int
-	iter    int64
-	vars    map[string]string
-	cookies map[string]map[string]string
-	tx      *activeTx
-	txCount int
+	eng      *Engine
+	vuID     int
+	iter     int64
+	vars     map[string]string
+	cookies  map[string]map[string]string
+	tx       *activeTx
+	txCount  int
+	protocol protocolVU
 }
 
 func newVUHost(eng *Engine, vuID int) *vuHost {
@@ -89,9 +90,21 @@ func newVUHost(eng *Engine, vuID int) *vuHost {
 	for k, v := range eng.cfg.RunConfig.Variables {
 		vars[k] = v
 	}
-	return &vuHost{
+	h := &vuHost{
 		eng: eng, vuID: vuID, vars: vars,
 		cookies: map[string]map[string]string{},
+	}
+	if eng.protocols != nil {
+		h.protocol = eng.protocols.NewVU(vuID)
+	}
+	return h
+}
+
+// closeProtocols releases per-VU protocol resources (WebSocket connections,
+// Kafka consumers). It is safe to call on a host without protocols.
+func (h *vuHost) closeProtocols() {
+	if h.protocol != nil {
+		h.protocol.Close()
 	}
 }
 
@@ -146,7 +159,7 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 			res.Outcome = model.OutcomeSuccess
 			return res
 		}
-		class, outcome := classifyNetworkError(err)
+		class, outcome := exec.ClassifyNetworkError(err)
 		res.Err = err
 		res.ErrorClass = class
 		res.Outcome = outcome
@@ -172,7 +185,7 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 			res.Outcome = model.OutcomeSuccess
 			return res
 		}
-		class, outcome := classifyNetworkError(readErr)
+		class, outcome := exec.ClassifyNetworkError(readErr)
 		res.Err = readErr
 		res.ErrorClass = class
 		res.Outcome = outcome
@@ -199,7 +212,7 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 	h.recordRequest(name, outcome, res.Elapsed, bytesIn, res.BytesOut, class)
 	if outcome != model.OutcomeSuccess {
 		msg := fmt.Sprintf("%s: status %d", name, res.Status)
-		sample := truncateString(string(bodyBytes), 512)
+		sample := exec.TruncateString(string(bodyBytes), 512)
 		if res.Err != nil {
 			msg = name + ": " + res.Err.Error()
 		}
@@ -256,7 +269,7 @@ func (h *vuHost) recordError(class string, outcome model.Outcome, msg, sample st
 	if outcome == model.OutcomeGeneratorError {
 		side = "generator"
 	}
-	h.eng.cfg.Recorder.RecordError(class, side, truncateString(msg, 1024), truncateString(sample, 1024))
+	h.eng.cfg.Recorder.RecordError(class, side, exec.TruncateString(msg, 1024), exec.TruncateString(sample, 1024))
 }
 
 func checkErrorClass(err error) string {
@@ -319,54 +332,6 @@ func deriveName(method, rawURL string) string {
 		path = "/"
 	}
 	return method + " " + path
-}
-
-func truncateString(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n] + "..."
-}
-
-func classifyNetworkError(err error) (string, model.Outcome) {
-	if err == nil {
-		return "", model.OutcomeSuccess
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "timeout", model.OutcomeTargetError
-	}
-	var nerr net.Error
-	if errors.As(err, &nerr) && nerr.Timeout() {
-		return "timeout", model.OutcomeTargetError
-	}
-	var dnsErr *net.DNSError
-	if errors.As(err, &dnsErr) {
-		return "dns", model.OutcomeTargetError
-	}
-	s := strings.ToLower(err.Error())
-	switch {
-	case strings.Contains(s, "cannot assign requested address"),
-		strings.Contains(s, "only one usage of each socket address"),
-		strings.Contains(s, "address already in use"),
-		strings.Contains(s, "too many open files"),
-		strings.Contains(s, "no buffer space available"),
-		strings.Contains(s, "insufficient buffer space"):
-		return "local_socket", model.OutcomeGeneratorError
-	case strings.Contains(s, "connection refused"):
-		return "conn_refused", model.OutcomeTargetError
-	case strings.Contains(s, "no such host"):
-		return "dns", model.OutcomeTargetError
-	case strings.Contains(s, "tls:"):
-		return "tls", model.OutcomeTargetError
-	case strings.Contains(s, "connection reset"),
-		strings.Contains(s, "broken pipe"),
-		strings.Contains(s, "unexpected eof"),
-		strings.Contains(s, "server closed"),
-		strings.Contains(s, "use of closed network connection"):
-		return "reset", model.OutcomeTargetError
-	default:
-		return "network", model.OutcomeTargetError
-	}
 }
 
 // applyCookies adds the per-VU cookie store for the request host. An explicit

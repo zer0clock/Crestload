@@ -252,3 +252,16 @@ hostmon 内部阈值（当前不可配置）：
   warn 只写 note。
 - 整机指标包含压测机上的被测服务/其他进程；本地压测时要结合 process CPU 解读。
 - 旧报告没有 system 字段时，UI 显示旧版本无数据，不参与质量判定。
+
+## 10. 多协议操作口径（v1.2）
+
+- 非 HTTP 接口一次执行同样通过 `RecordRequest` 记一次请求指标：WebSocket send/receive、
+  MySQL query/exec、ClickHouse HTTP 查询、Kafka produce/consume。
+- outcome 口径不变：目标拒绝/超时/断言失败为 target_error；本地 socket/连接池/生成端资源
+  问题为 generator_error；HTTP/CK 的状态码、MySQL 语法错误、Kafka broker 错误按目标侧处理。
+- 事务 TPS 由 v2 `transactions` 的显式事务包裹记录，名称为用户事务名；QPS 按 endpoint 名聚合。
+- 错误 class 以协议前缀区分：`ws_*`、`mysql_*`、`clickhouse_*`、`kafka_*`；
+  HTTP 保持既有 class。
+- 延迟为客户端观测的完整操作墙钟时间：MySQL 包含查询与读取（capture 时扫描行到 max_rows）、
+  ClickHouse 包含 HTTP 往返与响应读取、Kafka consume 为一次轮询等待、WebSocket 包含拨号（reuse
+  时仅收发）。

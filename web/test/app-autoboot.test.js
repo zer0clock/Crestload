@@ -24,7 +24,7 @@ test('app.js auto-boots in a browser-like environment', async () => {
   await import('../static/js/app.js');
   await clock.flush();
   assert.equal(window.__gostress.ready, true);
-  assert.equal(window.__gostress.router.routes.length, 8);
+  assert.equal(window.__gostress.router.routes.length, 11);
   assert.equal(document.getElementById('crumb-current').textContent, '概览');
   assert.match(document.getElementById('app-main').textContent, /概览/);
 });

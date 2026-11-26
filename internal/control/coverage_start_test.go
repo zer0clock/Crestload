@@ -19,18 +19,20 @@ import (
 // stubRuntime lets tests vary Info/BaseURL/factory behaviour without a real
 // compiled scenario.
 type stubRuntime struct {
-	info       model.ScriptInfo
-	content    string
-	baseURL    string
-	factory    engine.Factory
-	factoryErr error
-	nilFactory bool
+	info            model.ScriptInfo
+	content         string
+	baseURL         string
+	optionalBaseURL bool
+	factory         engine.Factory
+	factoryErr      error
+	nilFactory      bool
 }
 
 func (r stubRuntime) Info() model.ScriptInfo           { return r.info }
 func (r stubRuntime) Summary() model.ValidationSummary { return model.ValidationSummary{} }
 func (r stubRuntime) Content() string                  { return r.content }
 func (r stubRuntime) BaseURL() string                  { return r.baseURL }
+func (r stubRuntime) RequiresBaseURL() bool            { return !r.optionalBaseURL }
 func (r stubRuntime) NewFactory(model.RunConfig, string) (engine.Factory, error) {
 	if r.factoryErr != nil {
 		return nil, r.factoryErr

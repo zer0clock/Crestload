@@ -283,3 +283,14 @@ export function debounce(fn, wait = 120) {
   };
   return wrapped;
 }
+export function downloadFile(name, content, mime = 'application/json') {
+  const blob = new Blob([String(content ?? '')], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}

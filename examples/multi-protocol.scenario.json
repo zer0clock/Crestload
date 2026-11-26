@@ -1,0 +1,214 @@
+{
+  "version": 2,
+  "name": "multi-protocol-builder",
+  "description": "Graphical builder contract fixture",
+  "defaults": {
+    "base_url": "{{env.BASE_URL|http://127.0.0.1:8080}}",
+    "timeout_ms": 10000,
+    "headers": {
+      "Content-Type": "application/json"
+    }
+  },
+  "variables": {
+    "user": "u-{{vu.id}}"
+  },
+  "connections": [
+    {
+      "name": "mysql-main",
+      "kind": "mysql",
+      "mysql": {
+        "host": "{{env.DB_HOST|127.0.0.1}}",
+        "port": 3306,
+        "user": "{{env.DB_USER|root}}",
+        "password": "{{env.DB_PASSWORD}}",
+        "database": "{{env.DB_NAME|app}}",
+        "params": {
+          "charset": "utf8mb4"
+        },
+        "tls": "disabled",
+        "max_open": 32,
+        "max_idle": 8,
+        "conn_max_lifetime_ms": 300000,
+        "dial_timeout_ms": 5000
+      }
+    },
+    {
+      "name": "ck-main",
+      "kind": "clickhouse",
+      "clickhouse": {
+        "base_url": "{{env.CLICKHOUSE_URL|http://127.0.0.1:8123}}",
+        "database": "{{env.CLICKHOUSE_DB|app}}",
+        "username": "{{env.CLICKHOUSE_USER|default}}",
+        "password": "{{env.CLICKHOUSE_PASSWORD}}",
+        "headers": {},
+        "params": {},
+        "tls_skip_verify": false
+      }
+    },
+    {
+      "name": "kafka-main",
+      "kind": "kafka",
+      "kafka": {
+        "brokers": [
+          "{{env.KAFKA_BROKER|127.0.0.1:9092}}"
+        ],
+        "client_id": "gostress",
+        "tls_skip_verify": false,
+        "acks": "all",
+        "dial_timeout_ms": 5000
+      }
+    }
+  ],
+  "endpoints": [
+    {
+      "name": "login",
+      "protocol": "http",
+      "http": {
+        "method": "POST",
+        "path": "/api/login",
+        "body": "{\"user\":\"{{user}}\"}",
+        "expect": {
+          "status": [
+            200
+          ],
+          "body_contains": "token"
+        },
+        "extract": {
+          "token": {
+            "json": "data.token",
+            "required": true
+          }
+        }
+      }
+    },
+    {
+      "name": "ws-echo",
+      "protocol": "websocket",
+      "websocket": {
+        "url": "{{env.WS_URL|ws://127.0.0.1:8080/ws}}",
+        "headers": {},
+        "send_type": "text",
+        "send": "{\"type\":\"ping\"}",
+        "expect": {
+          "body_contains": "pong"
+        },
+        "reuse": false,
+        "timeout_ms": 5000
+      }
+    },
+    {
+      "name": "mysql-read",
+      "protocol": "mysql",
+      "mysql": {
+        "connection": "mysql-main",
+        "mode": "query",
+        "sql": "SELECT id, name FROM users WHERE id = ?",
+        "args": [
+          "1"
+        ],
+        "max_rows": 100,
+        "extract": {
+          "user_name": {
+            "json": "rows.0.name"
+          }
+        },
+        "timeout_ms": 5000
+      }
+    },
+    {
+      "name": "mysql-write",
+      "protocol": "mysql",
+      "mysql": {
+        "connection": "mysql-main",
+        "mode": "exec",
+        "sql": "UPDATE users SET last_seen = 1 WHERE id = 1",
+        "timeout_ms": 5000
+      }
+    },
+    {
+      "name": "ck-count",
+      "protocol": "clickhouse",
+      "clickhouse": {
+        "connection": "ck-main",
+        "query": "SELECT count() AS n FROM events",
+        "extract": {
+          "event_count": {
+            "json": "data.0.n"
+          }
+        },
+        "timeout_ms": 5000
+      }
+    },
+    {
+      "name": "kafka-produce",
+      "protocol": "kafka",
+      "kafka": {
+        "connection": "kafka-main",
+        "action": "produce",
+        "topic": "loadtest",
+        "key": "{{user}}",
+        "value": "{\"id\":\"{{uuid}}\"}",
+        "timeout_ms": 5000
+      }
+    },
+    {
+      "name": "kafka-consume",
+      "protocol": "kafka",
+      "kafka": {
+        "connection": "kafka-main",
+        "action": "consume",
+        "topic": "loadtest",
+        "start": "latest",
+        "max_records": 1,
+        "min_records": 1,
+        "timeout_ms": 5000
+      }
+    }
+  ],
+  "transactions": [
+    {
+      "name": "browse",
+      "weight": 3,
+      "wait_ms": {
+        "min_ms": 100,
+        "max_ms": 300
+      },
+      "steps": [
+        {
+          "endpoint": "login"
+        },
+        {
+          "endpoint": "ws-echo"
+        },
+        {
+          "endpoint": "mysql-read"
+        }
+      ]
+    },
+    {
+      "name": "checkout",
+      "weight": 1,
+      "wait_ms": {
+        "min_ms": 100,
+        "max_ms": 300
+      },
+      "steps": [
+        {
+          "endpoint": "login"
+        },
+        {
+          "endpoint": "ck-count"
+        },
+        {
+          "endpoint": "kafka-produce"
+        },
+        {
+          "sleep": {
+            "min_ms": 10,
+            "max_ms": 20
+          }
+        }
+      ]
+    }
+  ]
+}

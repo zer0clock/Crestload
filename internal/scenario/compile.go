@@ -72,10 +72,13 @@ func ErrorsOf(err error) []model.ValidationError {
 }
 
 type builder struct {
-	errs         []model.ValidationError
-	warnings     []string
-	requests     int
-	transactions int
+	errs            []model.ValidationError
+	warnings        []string
+	requests        int
+	transactions    int
+	connections     int
+	endpoints       int
+	hasRelativeHTTP bool
 }
 
 func (b *builder) errf(line int, format string, args ...any) {
@@ -108,6 +111,8 @@ func Parse(content []byte) (*Scenario, error) {
 		Tasks:        len(scn.Flows),
 		Requests:     b.requests,
 		Transactions: b.transactions,
+		Connections:  b.connections,
+		Endpoints:    b.endpoints,
 	}
 	return scn, nil
 }
@@ -153,8 +158,9 @@ func splitYAMLLine(s string) (int, string) {
 }
 
 func (b *builder) compileScenario(doc *yamlScenario) *Scenario {
-	if doc.Version != 0 && doc.Version != 1 {
-		b.errf(0, "unsupported scenario version %d (want 1)", doc.Version)
+	version := doc.Version
+	if version == 0 {
+		version = 1
 	}
 	scn := &Scenario{
 		Name:        strings.TrimSpace(doc.Name),
@@ -209,57 +215,17 @@ func (b *builder) compileScenario(doc *yamlScenario) *Scenario {
 		}
 		scn.Variables = append(scn.Variables, VarDef{Name: name, Value: t})
 	}
-	if len(doc.Flows) == 0 {
-		b.errf(0, "at least one flow is required")
-		return scn
-	}
-	if len(doc.Flows) > maxFlows {
-		b.errf(0, "too many flows (max %d)", maxFlows)
-		return scn
-	}
-	for i, yf := range doc.Flows {
-		if yf == nil {
-			b.errf(0, "flows[%d] is empty", i)
-			continue
-		}
-		flow := b.compileFlow(yf)
-		if flow != nil {
-			scn.Flows = append(scn.Flows, flow)
-		}
+	switch version {
+	case 1:
+		b.rejectV2Sections(doc)
+		scn.RequiresBaseURL = true
+		b.compileV1(scn, doc)
+	case 2:
+		b.compileV2(scn, doc)
+	default:
+		b.errf(0, "unsupported scenario version %d (want 1 or 2)", doc.Version)
 	}
 	return scn
-}
-
-func (b *builder) compileFlow(yf *yamlFlow) *Flow {
-	f := &Flow{Name: strings.TrimSpace(yf.Name), Weight: yf.Weight, ContinueOnError: yf.ContinueOnError}
-	if f.Name == "" {
-		b.errf(0, "flow name is required")
-		return nil
-	}
-	if len(f.Name) > 120 {
-		b.errf(0, "flow %q name is too long", f.Name)
-	}
-	if f.Weight <= 0 {
-		f.Weight = 1
-	}
-	if yf.WaitMS != nil {
-		min, max := yf.WaitMS.MinMS, yf.WaitMS.MaxMS
-		if min < 0 || max < min || max > 600000 {
-			b.errf(0, "flow %q wait_ms must satisfy 0 <= min_ms <= max_ms <= 600000", f.Name)
-		} else {
-			f.Wait = Wait{Min: time.Duration(min) * time.Millisecond, Max: time.Duration(max) * time.Millisecond}
-		}
-	}
-	if len(yf.Steps) == 0 {
-		b.errf(0, "flow %q must have at least one step", f.Name)
-		return nil
-	}
-	if len(yf.Steps) > maxStepsPerFlow {
-		b.errf(0, "flow %q has too many steps (max %d)", f.Name, maxStepsPerFlow)
-		return nil
-	}
-	f.Steps = b.compileSteps(yf.Steps, false)
-	return f
 }
 
 func (b *builder) compileSteps(steps []*yamlStep, insideTx bool) []Step {
@@ -287,6 +253,8 @@ func (b *builder) compileSteps(steps []*yamlStep, insideTx bool) []Step {
 			if st := b.compileSet(ys.Set, ys.Line); st != nil {
 				out = append(out, st)
 			}
+		case ys.hasEndpoint:
+			b.errf(ys.Line, "endpoint steps require version 2")
 		default:
 			b.errf(ys.Line, "unknown step")
 		}
@@ -333,64 +301,8 @@ func (b *builder) compileRequest(yr *yamlRequest, line int) *RequestStep {
 			st.Timeout = time.Duration(yr.TimeoutMS) * time.Millisecond
 		}
 	}
-	if yr.Expect != nil {
-		for _, code := range yr.Expect.Status {
-			if !statusCodes[code] {
-				b.errf(line, "invalid expected status %d", code)
-			}
-			st.ExpectedStatus = append(st.ExpectedStatus, code)
-		}
-		if yr.Expect.BodyContains != "" {
-			st.Assertions = append(st.Assertions, Assertion{Kind: AssertBodyContains, Value: yr.Expect.BodyContains})
-		}
-		jsonKeys := make([]string, 0, len(yr.Expect.JSON))
-		for k := range yr.Expect.JSON {
-			jsonKeys = append(jsonKeys, k)
-		}
-		sort.Strings(jsonKeys)
-		for _, k := range jsonKeys {
-			st.Assertions = append(st.Assertions, Assertion{Kind: AssertJSONEquals, Path: k, Value: anyToString(yr.Expect.JSON[k])})
-		}
-	}
-	if len(yr.Extract) > maxExtractCount {
-		b.errf(line, "too many extractors (max %d)", maxExtractCount)
-	}
-	extractNames := make([]string, 0, len(yr.Extract))
-	for name := range yr.Extract {
-		extractNames = append(extractNames, name)
-	}
-	sort.Strings(extractNames)
-	for _, name := range extractNames {
-		ye := yr.Extract[name]
-		if ye == nil {
-			continue
-		}
-		if !varNameRe.MatchString(name) {
-			b.errf(line, "invalid extract name %q", name)
-			continue
-		}
-		kind, expr := classifyExtract(ye)
-		if kind == "" {
-			b.errf(line, "extract %q must set exactly one of json/header/regex", name)
-			continue
-		}
-		ex := Extractor{Name: name, Kind: kind, Expr: expr, Group: ye.Group, Required: true}
-		if ye.Required != nil {
-			ex.Required = *ye.Required
-		}
-		if kind == ExtractRegex {
-			re, err := regexp.Compile(expr)
-			if err != nil {
-				b.errf(line, "extract %q regex: %v", name, err)
-				continue
-			}
-			ex.Regex = re
-		}
-		st.Extractors = append(st.Extractors, ex)
-	}
-	if len(st.Assertions) > maxAssertions {
-		b.errf(line, "too many assertions (max %d)", maxAssertions)
-	}
+	st.ExpectedStatus, st.Assertions = b.compileExpectations(yr.Expect, line, true)
+	st.Extractors = b.compileExtractors(yr.Extract, line, true)
 	b.requests++
 	return st
 }

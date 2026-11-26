@@ -148,3 +148,24 @@ scripts/e2e.ps1
 
 所有非平凡改动按 project-harness operate 流程：在 docs/exec-plans/active/ 写计划 →
 按切片实现 → go test/race + harness:check + e2e → 更新文档 → 计划移到 completed/。
+
+---
+
+## v1.2 验收：多协议场景构建器（2026-11-26）
+
+| ID | 状态 | 证据 |
+|---|---|---|
+| M1 v2 场景 | 通过 | connections/endpoints/transactions 编译；5 种接口、3 种连接；v1 YAML/Starlark 不回归；示例 multi-protocol.yaml/json 通过 validate。 |
+| M2 协议执行 | 通过 | MySQL sqlmock、ClickHouse httptest、WebSocket httptest、Kafka kfake 真实行为测试；engine 协议 Host 指标/取消/错误；100% Go 覆盖率。 |
+| M3 多事务 | 通过 | v2 事务包装为显式 TransactionStep；e2e 运行 browse/checkout 权重 3:1，report.transactions 含两名且 QPS/TPS>0。 |
+| M4 图形化构建器 | 通过 | #/scenario：事务/接口/连接/设置四区、增删改、校验、保存、删除、导入导出、保存并压测；jsdom 测试 + c8 四维 100%。 |
+| M5 导入导出 | 通过 | 构建器导出 .scenario.json；脚本页支持原始 YAML/Starlark 导出与 .json 上传；构建器可重新导入自身 JSON。 |
+| M6 纯协议 base_url | 通过 | Runtime.RequiresBaseURL：纯协议场景允许空 base_url；HTTP 相对路径仍拒绝。 |
+| M7 资源生命周期 | 通过 | proto Runtime/VU Close 幂等；engine VU 退出关闭 WS/consumer，run 结束关闭 factory；单测覆盖。 |
+| M8 兼容/门禁 | 通过 | go test ./...、-race、vet、gofmt、scripts/check.ps1、e2e、node scripts/harness/check-all.mjs、web coverage 全部通过；Go/前端 100%。 |
+
+### v1.2 已知差距
+
+- 真实 MySQL/ClickHouse/Kafka 集群集成测试需显式环境变量，默认 CI 用 sqlmock/httptest/kfake。
+- 构建器只导入自身导出的 v2 JSON；手写 YAML 使用脚本源码编辑器。
+- 未支持 mTLS/Kerberos/自定义 CA；Kafka 仅 produce/consume；ClickHouse 仅 HTTP 接口。

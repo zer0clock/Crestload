@@ -693,3 +693,42 @@ test('scripts upload falls back to FileReader for plain file objects', async () 
     globalThis.FileReader = originalReader;
   }
 });
+test('scripts export downloads yaml and builder json content', async () => {
+  await boot(undefined, { id: 's1' });
+  const downloads = [];
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  const originalClick = window.HTMLAnchorElement.prototype.click;
+  URL.createObjectURL = () => 'blob:script';
+  URL.revokeObjectURL = () => {};
+  window.HTMLAnchorElement.prototype.click = function clickAnchor() { downloads.push(this.download); };
+  try {
+    click(document.getElementById('btn-export'));
+    assert.deepEqual(downloads, ['demo.yaml.yaml']);
+    await boot([
+      [/\/api\/v1\/scripts\?limit=200/, SCRIPTS],
+      [/\/api\/v1\/scripts\/s1$/, Object.assign({}, SCRIPT_DETAIL, { name: 'builder', content: '{"version":2,"name":"x"}' })],
+    ], { id: 's1' });
+    window.HTMLAnchorElement.prototype.click = function clickAnchor() { downloads.push(this.download); };
+    click(document.getElementById('btn-export'));
+    assert.deepEqual(downloads, ['demo.yaml.yaml', 'builder.scenario.json']);
+    await boot([
+      [/\/api\/v1\/scripts\?limit=200/, SCRIPTS],
+      [/\/api\/v1\/scripts\/s1$/, Object.assign({}, SCRIPT_DETAIL, { type: 'starlark', content: 'def x(): pass' })],
+    ], { id: 's1' });
+    window.HTMLAnchorElement.prototype.click = function clickAnchor() { downloads.push(this.download); };
+    click(document.getElementById('btn-export'));
+    assert.deepEqual(downloads, ['demo.yaml.yaml', 'builder.scenario.json', 'demo.yaml.star']);
+    await boot([
+      [/\/api\/v1\/scripts\?limit=200/, SCRIPTS],
+      [/\/api\/v1\/scripts\/s1$/, Object.assign({}, SCRIPT_DETAIL, { name: '', content: '' })],
+    ], { id: 's1' });
+    window.HTMLAnchorElement.prototype.click = function clickAnchor() { downloads.push(this.download); };
+    click(document.getElementById('btn-export'));
+    assert.deepEqual(downloads, ['demo.yaml.yaml', 'builder.scenario.json', 'demo.yaml.star', 'script.yaml']);
+  } finally {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    window.HTMLAnchorElement.prototype.click = originalClick;
+  }
+});

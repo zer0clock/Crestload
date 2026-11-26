@@ -80,6 +80,11 @@ export function homePage(container, ctx) {
 
     initialValues = initialRunFormValues(system && system.defaults);
     initialValues.scriptId = scripts.length ? scripts[0].id : '';
+    const wantedScript = ctx.query.get('script') || '';
+    if (wantedScript) {
+      const match = scripts.find((item) => item && item.id === wantedScript);
+      if (match) initialValues.scriptId = match.id;
+    }
 
     render(system, scripts, runs);
     if (!destroyed) {
