@@ -49,6 +49,7 @@ test('report renders KPIs, charts, tabs, config and environment', async () => {
   assert.match(main.textContent, /业务汇总/);
   assert.match(main.textContent, /压测机系统/);
   assert.match(main.textContent, /运行配置/);
+  assert.match(main.textContent, /ws:\/\/127\.0\.0\.1:8080/);
   assert.match(main.textContent, /数据盘使用率/);
   assert.match(main.textContent, /进程资源/);
   assert.match(main.textContent, /脚本快照/);
@@ -98,7 +99,7 @@ test('report renders banners for limited generators and preflight levels', async
   assert.match(banners.textContent, /预检错误/);
   assert.match(banners.textContent, /预检警告/);
   assert.match(banners.textContent, /运行尚未结束/);
-  assert.match(banners.textContent, /note &lt;x&gt;/);
+  assert.match(banners.textContent, /note <x>/);
   assert.match(document.getElementById('report-kpis').textContent, /手动停止/);
 });
 
@@ -248,4 +249,33 @@ test('report gauge handles an empty system snapshot', async () => {
     series: [{ t: 1, qps: 1 }],
   }));
   assert.match(document.getElementById('report-gauge-meta').textContent, /—/);
+});
+test('report renders insight cards and advanced tables', async () => {
+  await render(
+    reportPayload({
+      validity: { ok: false, reasons: ['生成端 CPU 受限'] },
+      steady: { points: 20, qps: 42.5, p95_request_ms: 88, from_seconds: 10, target_errors: 0 },
+      capacity: { qps: 40, users: 8, sustained_seconds: 30, slo: { p95_ms: 100 } },
+      groups: [{ name: 'checkout', requests: 10, qps: 2, p95_ms: 30, failure_rate: 0.01, transactions: 5, tps: 1 }],
+      status_codes: [{ code: 200, count: 9 }, { code: 500, count: 1 }],
+      target_metrics: {
+        url: 'http://prom',
+        summary: [{ name: 'target_cpu', min: 0.4, mean: 0.5, max: 0.6, last: 0.55, samples: 3 }],
+        samples: [{}, {}, {}],
+        errors: 0,
+      },
+    }),
+  );
+  const main = document.getElementById('app-main');
+  assert.match(main.textContent, /结果有效性/);
+  assert.match(main.textContent, /结论受限/);
+  assert.match(main.textContent, /稳态 QPS/);
+  assert.match(main.textContent, /容量估算/);
+  assert.match(main.textContent, /目标侧指标/);
+  assert.match(main.textContent, /指标分组/);
+  assert.match(main.textContent, /状态码分布/);
+  assert.match(main.textContent, /checkout/);
+  assert.match(main.textContent, /target_cpu/);
+  assert.ok(document.getElementById('report-insights'));
+  assert.equal(document.querySelectorAll('.advanced-card').length, 3);
 });

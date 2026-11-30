@@ -9,15 +9,14 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"gostress/internal/engine"
 	"gostress/internal/model"
+	gostressreport "gostress/internal/report"
 	"gostress/internal/store"
-	"gostress/internal/version"
 )
 
 // Common manager errors.
@@ -26,59 +25,6 @@ var (
 	ErrRunNotFound = errors.New("control: run not found")
 	ErrInvalid     = errors.New("control: invalid run request")
 )
-
-// Collector is the metrics sink/aggregator used by the manager.
-type Collector interface {
-	engine.Recorder
-	Tick(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint
-	Snapshot(now time.Time, includeSeries bool) model.Snapshot
-	FinalSnapshot(now time.Time) model.Snapshot
-	Series() []model.SeriesPoint
-}
-
-// CollectorOptions configures a per-run metrics collector.
-type CollectorOptions struct {
-	RunID     string
-	RunName   string
-	StartedAt time.Time
-	Config    model.RunConfig
-	Script    model.ScriptInfo
-}
-
-// HealthMonitor samples and classifies generator health.
-type HealthMonitor interface {
-	Sample(now time.Time) model.GeneratorSnapshot
-	Current() model.GeneratorSnapshot
-	Limited() bool
-	State() model.HealthState
-}
-
-// HealthOptions configures a health monitor.
-type HealthOptions struct {
-	Thresholds model.HealthThresholds
-}
-
-// Runtime is a compiled scenario or script ready to spawn VU executors.
-type Runtime interface {
-	Info() model.ScriptInfo
-	Summary() model.ValidationSummary
-	Content() string
-	BaseURL() string
-	RequiresBaseURL() bool
-	NewFactory(cfg model.RunConfig, runID string) (engine.Factory, error)
-}
-
-// Deps wires the manager to the outside world.
-type Deps struct {
-	Store        *store.Store
-	NewCollector func(CollectorOptions) Collector
-	NewHealth    func(HealthOptions) HealthMonitor
-	Preflight    func(cfg model.RunConfig, dataDir string) []model.PreflightWarning
-	Environment  func() model.Environment
-	Host         func() (model.SystemSnapshot, bool)
-	Logger       *slog.Logger
-	TickInterval time.Duration
-}
 
 // Manager allows exactly one active run per process.
 type Manager struct {
@@ -116,13 +62,20 @@ type runState struct {
 	collector  Collector
 	health     HealthMonitor
 	eng        *engine.Engine
+	rt         Runtime
 	preflight  []model.PreflightWarning
+	target     *targetSampler
 	content    string
-	statusVal  atomic.Value // model.RunStatus
-	snapshot   atomic.Value // model.Snapshot
-	cancel     context.CancelFunc
-	done       chan struct{}
-	err        error
+
+	thresholds       []model.Threshold
+	thresholdResults []model.ThresholdResult
+	thresholdAborted bool
+
+	statusVal atomic.Value // model.RunStatus
+	snapshot  atomic.Value // model.Snapshot
+	cancel    context.CancelFunc
+	done      chan struct{}
+	err       error
 }
 
 // Start validates and starts one run, returning its first snapshot.
@@ -153,6 +106,7 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 		m.clearReservation()
 		return model.Snapshot{}, err
 	}
+	thresholds := mergeThresholds(rt.Thresholds(), cfg.Thresholds)
 	runID := store.NewRunID()
 	name := cfg.Name
 	if name == "" {
@@ -166,12 +120,12 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 		info = model.ScriptInfo{ID: script.ID, Name: script.Name, Type: script.Type, Hash: script.Hash}
 	}
 	var preflight []model.PreflightWarning
-	if m.deps.Preflight != nil {
+	if m.deps.PreflightWithDemand != nil || m.deps.Preflight != nil {
 		dataDir := ""
 		if m.deps.Store != nil {
 			dataDir = m.deps.Store.Root()
 		}
-		preflight = m.deps.Preflight(cfg, dataDir)
+		preflight = m.runPreflight(cfg, dataDir, rt)
 	}
 	collector := m.deps.NewCollector(CollectorOptions{
 		RunID: runID, RunName: name, StartedAt: started, Config: cfg.Redacted(), Script: info,
@@ -196,7 +150,8 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 	st := &runState{
 		id: runID, name: name, cfg: cfg, script: script, info: info, baseURL: baseURL,
 		startedAt: started, collector: collector, content: rt.Content(),
-		health: healthMon, eng: eng, preflight: preflight, done: make(chan struct{}),
+		health: healthMon, eng: eng, rt: rt, preflight: preflight, done: make(chan struct{}),
+		thresholds: thresholds,
 	}
 	st.setStatus(model.RunStatusRunning)
 	snap := collector.Snapshot(started, false)
@@ -246,6 +201,9 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 	defer close(st.done)
 	errCh := make(chan error, 1)
 	go func() { errCh <- st.eng.Run(ctx) }()
+	if st.cfg.TargetMetrics != nil {
+		st.target = startTargetSampler(ctx, *st.cfg.TargetMetrics)
+	}
 
 	ticker := time.NewTicker(m.deps.TickInterval)
 	defer ticker.Stop()
@@ -268,6 +226,10 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 			point := st.collector.Tick(now, gen)
 			snap := m.buildSnapshot(st, now, false)
 			snap.Generator = gen
+			if st.target != nil {
+				snap.Target = st.target.report(false)
+			}
+			m.abortOnThresholds(st, &snap, now)
 			m.updateSnapshot(st, snap)
 			if m.deps.Store != nil {
 				_ = m.deps.Store.AppendSnapshot(snap)
@@ -278,7 +240,21 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 	}
 }
 
+// runPreflight prefers the socket-aware preflight and forwards the compiled
+// scenario's per-VU socket footprint.
+func (m *Manager) runPreflight(cfg model.RunConfig, dataDir string, rt Runtime) []model.PreflightWarning {
+	if m.deps.PreflightWithDemand != nil {
+		demand := model.SocketDemand{}
+		if demander, ok := rt.(SocketDemander); ok {
+			demand = demander.SocketDemand()
+		}
+		return m.deps.PreflightWithDemand(cfg, dataDir, demand)
+	}
+	return m.deps.Preflight(cfg, dataDir)
+}
+
 func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
+
 	now := time.Now().UTC()
 	// Keep the last during-load health sample for the report; sampling after the
 	// engine stopped would show an idle CPU/GC value that misrepresents the run.
@@ -291,6 +267,9 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 	st.collector.Tick(now, gen)
 	snap := m.buildSnapshot(st, now, true)
 	snap.Generator = gen
+	if st.target != nil {
+		snap.Target = st.target.stopAndReport()
+	}
 	snap.Status = status
 	finished := now
 	snap.FinishedAt = &finished
@@ -305,6 +284,11 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 		snap.Quality.Notes = append(snap.Quality.Notes, "run was aborted; metrics cover only the completed portion")
 	}
 	snap.Quality.GeneratorLimited = snap.Quality.GeneratorLimited || st.health.Limited()
+	addScheduleNotes(&snap)
+	m.finalizeThresholds(st, &snap, now)
+	snap.Validity = computeValidity(snap)
+	snap.Steady = computeSteady(st.collector.Series(), st.cfg.WarmupSeconds)
+	snap.Capacity = gostressreport.ComputeCapacity(model.Report{Snapshot: snap})
 	st.setStatus(snap.Status)
 	st.finishedAt = &finished
 	st.err = runErr
@@ -312,12 +296,13 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 
 	if m.deps.Store != nil {
 		report := model.Report{
-			SchemaVersion: 1,
+			SchemaVersion: model.ReportSchemaVersion,
 			Environment:   m.environment(st.startedAt),
 			ScriptContent: st.content,
 			Snapshot:      snap,
 		}
 		report.Config = st.cfg.Redacted()
+		m.collectArtifacts(st, &report)
 		if err := m.deps.Store.FinishRun(report); err != nil {
 			m.log.Error("persist report failed", "run_id", st.id, "error", err)
 		}
@@ -328,58 +313,6 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 		m.run = nil
 	}
 	m.mu.Unlock()
-}
-
-func (m *Manager) attachHost(gen *model.GeneratorSnapshot) {
-	if m.deps.Host == nil {
-		return
-	}
-	if sys, ok := m.deps.Host(); ok {
-		gen.System = &sys
-	}
-}
-
-func (m *Manager) buildSnapshot(st *runState, now time.Time, includeSeries bool) model.Snapshot {
-	snap := st.collector.Snapshot(now, includeSeries)
-	snap.RunID = st.id
-	snap.Name = st.name
-	snap.Status = st.getStatus()
-	snap.StartedAt = st.startedAt
-	snap.FinishedAt = st.finishedAt
-	snap.ElapsedSeconds = now.Sub(st.startedAt).Seconds()
-	snap.Config = st.cfg.Redacted()
-	snap.Script = st.info
-	snap.Users = st.eng.Users()
-	snap.Preflight = st.preflight
-	if snap.Quality.HealthState == "" {
-		snap.Quality.HealthState = st.health.State()
-	}
-	if snap.Quality.HealthState == "" {
-		snap.Quality.HealthState = model.HealthOK
-	}
-	snap.Quality.GeneratorLimited = snap.Quality.GeneratorLimited || st.health.Limited()
-	if len(snap.Quality.Notes) == 0 {
-		snap.Quality.Notes = qualityNotes(st.preflight)
-	}
-	return snap
-}
-
-func (m *Manager) updateSnapshot(st *runState, snap model.Snapshot) {
-	st.snapshot.Store(snap)
-}
-
-func (m *Manager) environment(started time.Time) model.Environment {
-	if m.deps.Environment != nil {
-		env := m.deps.Environment()
-		env.StartedAt = started
-		return env
-	}
-	host, _ := os.Hostname()
-	return model.Environment{
-		Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
-		CPUs: runtime.NumCPU(), GoVersion: runtime.Version(),
-		GostressVersion: version.Version, StartedAt: started,
-	}
 }
 
 // Active returns the current active snapshot or nil.
@@ -508,7 +441,7 @@ func (m *Manager) Report(runID string) (model.Report, error) {
 	if active != nil && active.id == runID {
 		snap, _ := m.Get(runID)
 		return model.Report{
-			SchemaVersion: 1,
+			SchemaVersion: model.ReportSchemaVersion,
 			Environment:   m.environment(active.startedAt),
 			ScriptContent: active.content,
 			Snapshot:      snap,
@@ -599,14 +532,4 @@ func healthThresholds(cfg model.RunConfig) model.HealthThresholds {
 		return *cfg.Health
 	}
 	return model.HealthThresholds{}
-}
-
-func qualityNotes(warnings []model.PreflightWarning) []string {
-	notes := make([]string, 0, len(warnings))
-	for _, w := range warnings {
-		if w.Level == "warn" || w.Level == "critical" {
-			notes = append(notes, w.Message)
-		}
-	}
-	return notes
 }

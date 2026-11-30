@@ -9,6 +9,16 @@ import (
 	"gostress/internal/model"
 )
 
+// Error classes that other packages branch on. Keeping them here means the
+// classifier and its consumers cannot drift apart.
+const (
+	// ClassLocalSocket covers failures where the generator itself ran out of a
+	// local resource (ephemeral ports, file descriptors, socket buffers).
+	ClassLocalSocket = "local_socket"
+	// ClassTimeout covers a deadline that expired before the response completed.
+	ClassTimeout = "timeout"
+)
+
 // ClassifyNetworkError maps transport errors to a stable error class and the
 // target/generator outcome used by metrics. It never returns an empty outcome.
 func ClassifyNetworkError(err error) (string, model.Outcome) {
@@ -34,7 +44,7 @@ func ClassifyNetworkError(err error) (string, model.Outcome) {
 		strings.Contains(s, "too many open files"),
 		strings.Contains(s, "no buffer space available"),
 		strings.Contains(s, "insufficient buffer space"):
-		return "local_socket", model.OutcomeGeneratorError
+		return ClassLocalSocket, model.OutcomeGeneratorError
 	case strings.Contains(s, "connection refused"):
 		return "conn_refused", model.OutcomeTargetError
 	case strings.Contains(s, "no such host"):

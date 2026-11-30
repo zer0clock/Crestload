@@ -119,7 +119,7 @@ func TestYAMLExecRequestSuccess(t *testing.T) {
 		t.Fatalf("requests = %d", len(reqs))
 	}
 	req := reqs[0]
-	if req.URL != "http://base.test/orders" || req.Method != http.MethodPost {
+	if req.URL != "http://stub.test/orders" || req.Method != http.MethodPost {
 		t.Fatalf("request = %+v", req)
 	}
 	if req.Headers["X-Cfg"] != "cfg" || req.Headers["X-Default"] != "4" || req.Headers["X-Step"] != "2" {

@@ -113,6 +113,8 @@ func Parse(content []byte) (*Scenario, error) {
 		Transactions: b.transactions,
 		Connections:  b.connections,
 		Endpoints:    b.endpoints,
+		Thresholds:   len(scn.Thresholds),
+		Datasets:     len(scn.Datasets),
 	}
 	return scn, nil
 }
@@ -215,6 +217,8 @@ func (b *builder) compileScenario(doc *yamlScenario) *Scenario {
 		}
 		scn.Variables = append(scn.Variables, VarDef{Name: name, Value: t})
 	}
+	scn.Thresholds = b.compileThresholds(doc.Thresholds)
+	scn.Datasets = b.compileDatasets(doc.Datasets)
 	switch version {
 	case 1:
 		b.rejectV2Sections(doc)
@@ -263,7 +267,7 @@ func (b *builder) compileSteps(steps []*yamlStep, insideTx bool) []Step {
 }
 
 func (b *builder) compileRequest(yr *yamlRequest, line int) *RequestStep {
-	st := &RequestStep{Name: strings.TrimSpace(yr.Name), Method: strings.ToUpper(strings.TrimSpace(yr.Method)), Line: line, ContinueOnError: yr.ContinueOnError}
+	st := &RequestStep{Name: strings.TrimSpace(yr.Name), Group: strings.TrimSpace(yr.Group), Method: strings.ToUpper(strings.TrimSpace(yr.Method)), Line: line, ContinueOnError: yr.ContinueOnError}
 	if st.Method == "" {
 		st.Method = "GET"
 	}
@@ -344,7 +348,7 @@ func (b *builder) compileTransaction(yt *yamlTransaction, line int) *Transaction
 		return nil
 	}
 	b.transactions++
-	return &TransactionStep{Name: name, ContinueOnError: yt.ContinueOnError, Steps: steps, Line: line}
+	return &TransactionStep{Name: name, Group: strings.TrimSpace(yt.Group), ContinueOnError: yt.ContinueOnError, Steps: steps, Line: line}
 }
 
 func (b *builder) compileSleep(ys *yamlSleep, line int) *SleepStep {

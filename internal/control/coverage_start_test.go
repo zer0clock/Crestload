@@ -28,11 +28,13 @@ type stubRuntime struct {
 	nilFactory      bool
 }
 
-func (r stubRuntime) Info() model.ScriptInfo           { return r.info }
-func (r stubRuntime) Summary() model.ValidationSummary { return model.ValidationSummary{} }
-func (r stubRuntime) Content() string                  { return r.content }
-func (r stubRuntime) BaseURL() string                  { return r.baseURL }
-func (r stubRuntime) RequiresBaseURL() bool            { return !r.optionalBaseURL }
+func (r stubRuntime) Info() model.ScriptInfo                    { return r.info }
+func (r stubRuntime) Summary() model.ValidationSummary          { return model.ValidationSummary{} }
+func (r stubRuntime) Content() string                           { return r.content }
+func (r stubRuntime) BaseURL() string                           { return r.baseURL }
+func (r stubRuntime) RequiresBaseURL() bool                     { return !r.optionalBaseURL }
+func (r stubRuntime) Thresholds() []model.Threshold             { return nil }
+func (x stubRuntime) RenderSummary() (map[string]string, error) { return nil, nil }
 func (r stubRuntime) NewFactory(model.RunConfig, string) (engine.Factory, error) {
 	if r.factoryErr != nil {
 		return nil, r.factoryErr

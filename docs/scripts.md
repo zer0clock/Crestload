@@ -368,3 +368,64 @@ A: 不会。一次迭代内只要调用过 `transaction`，该次迭代就不再
   `continue_on_error`、ctx 变量、util、VU 钩子
 
 示例脚本由 `internal/script/examples_test.go` 在 `go test` 中自动校验，保证与运行时能力同步。
+
+---
+
+## 14. 自定义指标（metric.*）
+
+```python
+orders = metric.counter("orders")
+depth = metric.gauge("queue_depth")
+latency = metric.trend("checkout_latency")
+
+def task():
+    orders.add(1)
+    depth.add(8)
+    latency.add(42.5)
+add_task("task", task)
+```
+
+| API | 语义 | 报告字段 |
+|---|---|---|
+| `metric.counter(name)` | 累加计数（`add(v)`） | `count/sum/min/max` |
+| `metric.gauge(name)` | 取最后值（`add(v)`） | `last/min/max` |
+| `metric.trend(name)` | 观测分布（`add(v)`） | `p50/p95/count/min/max` |
+
+- 只能在 VU 执行阶段调用 `add`；注册阶段会报错。
+- 指标名限制 `[A-Za-z_][A-Za-z0-9_.-]{0,63}`；总数上限 100（超出折叠 `other`）。
+- 数值支持 int/float；非数值参数报脚本错误；NaN/Inf 被忽略。
+- 自定义指标不参与 QPS/TPS/阈值，只作为业务观测附加到报告。
+
+---
+
+## 15. 运行级钩子：setup / teardown / summary
+
+```python
+def setup(ctx):
+    # 运行开始前执行一次（可发 HTTP，例如准备测试数据）
+    r = http.post("/api/testdata", body='{"reset":true}')
+    if not r.ok:
+        fail("seed failed: " + str(r.status))
+
+def teardown(ctx):
+    http.delete("/api/testdata")
+
+def summary():
+    return {"summary.md": "# my report", "junit.xml": "<testsuite/>"}
+
+add_setup(setup)
+add_teardown(teardown)
+add_summary(summary)
+add_task("task", task)
+```
+
+| 钩子 | 时机 | 说明 |
+|---|---|---|
+| `add_setup(fn)` | 所有 VU 启动前一次 | 失败即终止运行（错误表 class=setup）；预算 60s |
+| `add_teardown(fn)` | 所有 VU 停止后一次 | 失败只记录告警（class=teardown）；预算 10s |
+| `add_summary(fn)` | 报告生成后 | 返回 `{文件名: 内容}`，存入运行目录 artifacts/ 并进入 ZIP |
+
+- setup/teardown 可以接收 `ctx`（也可零参）；summary 必须零参。
+- summary 文件名必须是纯文件名（≤128 字符），最多 10 个文件，单文件 ≤1MiB。
+- artifacts 同时写入报告的 `artifacts[]` 字段与 ZIP 的 `artifacts/` 目录。
+- 每个钩子只能注册一次；在任务函数内调用注册 API 会报错。

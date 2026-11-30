@@ -40,11 +40,15 @@ type fakeManager struct {
 	subErr        error
 	unsubCount    int
 	startCalls    int
+	lastConfig    model.RunConfig
+	artifacts     map[string][]byte
+	artifactsErr  error
 }
 
 func (f *fakeManager) Active() *model.Snapshot { return f.active }
-func (f *fakeManager) Start(context.Context, model.RunConfig, model.Script, control.Runtime) (model.Snapshot, error) {
+func (f *fakeManager) Start(_ context.Context, cfg model.RunConfig, _ model.Script, _ control.Runtime) (model.Snapshot, error) {
 	f.startCalls++
+	f.lastConfig = cfg
 	return f.startSnap, f.startErr
 }
 func (f *fakeManager) Stop(string) error                   { return f.stopErr }
@@ -59,6 +63,10 @@ func (f *fakeManager) List(limit, offset int) ([]model.RunSummary, int, error) {
 	f.listLimit, f.listOffset = limit, offset
 	return f.listItems, f.listTotal, f.listErr
 }
+func (f *fakeManager) Artifacts(string) (map[string][]byte, error) {
+	return f.artifacts, f.artifactsErr
+}
+
 func (f *fakeManager) Subscribe(string) (<-chan model.Event, func(), error) {
 	if f.subErr != nil {
 		return nil, nil, f.subErr

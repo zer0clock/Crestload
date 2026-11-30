@@ -169,7 +169,7 @@ export const RUN_SNAPSHOT = {
   tps: { current: 30.5, avg: 28.4 },
   latency: { request: { p95_ms: 12.5, p99_ms: 25 } },
   users: { active: 80, target: 100, spawned: 100, stopped: 5 },
-  config: { users: 100, spawn_rate: 10, duration_seconds: 60, base_url: 'http://127.0.0.1:8080', script_id: 's1' },
+  config: { users: 100, spawn_rate: 10, duration_seconds: 60, base_url: 'http://127.0.0.1:8080', ws_base_url: 'ws://127.0.0.1:8080', script_id: 's1' },
   script: { name: 'demo.yaml', type: 'yaml' },
   series: runSeries(),
   generator: GENERATOR,

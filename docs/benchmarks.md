@@ -48,8 +48,9 @@
 ## 如何复现与扩展
 
 - 每次压测的报告 JSON 包含 environment、generator 事件、series、errors，可用于 A/B。
+- 端口/TIME_WAIT 风暴回归：`scripts/bottleneck-repro.sh`（blackhole 或 mockapi 靶机，自动抓 CPU/goroutine/mutex profile）。
 - 使用 --report 输出报告；或从 Web UI 历史页下载 export.zip。
-- 当前版本未内置 pprof flag；可在本地用 go test/benchmark 或自行加 --pprof（v1.1）。
+- v1.2 起内置 `--pprof <addr>`（默认关闭、仅回环）：`go tool pprof -top -seconds 10 http://127.0.0.1:6060/debug/pprof/profile`。
 - 任何基准请记录：CPU 型号/核数、内存、OS、Go 版本、目标进程是否独立、响应体大小、users/spawn/duration。
 
 
@@ -83,3 +84,73 @@ Mission Control 风格的新 UI，ECharts 6.1.0 本地 vendor，无 CDN/Node 构
 - 截图中的真实压测数值来自 mockapi 演示目标（QPS 294.9 / TPS 90.7），只用于 UI 验证，
   不是服务端容量或生成器性能基线。
 - 大负载容量数据仍参考上方 v1.0 基线；v1.1 未改变 HTTP 发压热路径。
+## v1.2 压测机容量基线（2026-11-30，Linux 容器 host 网络）
+
+环境：i7-12650H（16 线程）、31.8GB、go1.27.4、gostress dev-20261130、容器 host 网络、
+WiFi `wlp4s0`（有线口 down）、包功耗 PL1=45W；目标 192.0.2.107。
+
+口径：`cpu_cores` 是进程 getrusage 差分的每秒值；**比较容量时用序列均值/分位数，
+不要用报告最后一个采样点**（收尾阶段会回落到接近 0，旧文档的“0.66 核”就是这个坑）。
+
+### 正常路径（HTTP×3 + WS×2 混合脚本）
+
+| VUs | QPS | 失败 | p95 | 生成端 CPU（均值/峰值） | 调度 p99 |
+|---:|---:|---:|---:|---:|---:|
+| 1000 | 26,214 | 0 | 38.3ms | 1.41 / 1.43 核 | 0.1ms |
+| 2000（归档 run_014310 t=200s） | 33,869 | 0 | 80ms | 1.76 核 | 0.1ms |
+| 5000（run_024723，目标抖动） | 13,385 | 6.4%（全部目标侧 `ws_dial_timeout`） | 5001ms | 1.00 / 10.71 核（1s 突发） | 3 秒 >10ms |
+
+换算：正常路径约 52–56µs CPU/请求。5000 VU 的稳态 CPU 远低于 16 核上限，
+瓶颈在目标与端口预算，不在生成端算力。
+
+### 端口耗尽路径（可控黑盒靶机）
+
+| 场景 | 端口需求 | 结果 |
+|---|---|---|
+| 1500 VU / 500ms / 45s，调 sysctl 前 | 180k > 28k | 22,518 次 `local_socket`、**9.92 核**；CPU profile **98.44% 在 `syscall.connect`** |
+| 1500 VU / 500ms / 45s，调 sysctl 后 | 180k > 64.5k | `local_socket` 1,121、10.69 核（端口表饱和后每次 connect 约 7ms 内核成本） |
+| 400 VU / 1s / 90s，调 sysctl 后 | 24k < 64.5k | `local_socket` 0、**0.06 核**、调度 p99 0.1ms |
+
+结论：端口耗尽时 CPU 在内核 connect 路径，不在 gostress；预防靠 sysctl + 预检，
+退避只能减少必然失败的重试（22,518 → 1,121）。
+
+### selftest（目标同进程，机器饱和基线）
+
+`gostress selftest --users 1000 --duration 20s`：194,593 QPS、p95 30.2ms、
+均值 14.64 核（16 线程基本打满）。只用于确认版本间无退化，不作为服务端容量结论。
+## 三工具同场景对比（2026-11-30）
+
+在同一 16 线程压测机、同一 HTTP+WebSocket YAML、100–10000 并发下对比 k6 / Locust / gostress；
+主实验使用 20 个回环 loadtarget 分片以排除 WiFi 约 25k QPS 的上限。
+
+| 10000 并发 | QPS | 压测机 CPU | CPU/请求 | 压测机 RSS | HTTP p95 |
+|---|---:|---:|---:|---:|---:|
+| gostress | 145,292 | 10.59 核 | 72.9 µs | 1,897 MB | 224.6 ms |
+| k6 | 93,142 | 12.60 核 | 135.2 µs | 4,786 MB | 235.8 ms |
+| Locust | 36,439 | 13.12 核 | 359.9 µs | 4,419 MB | 669.7 ms |
+
+完整表格、方法与复现见 [对比报告](reports/2026-11-30-k6-locust-gostress-benchmark.md)，原始数据见
+[summary.csv](reports/assets/three-way/summary.csv)。
+
+## 压测机瓶颈拐点（2026-11-30，13 档细粒度）
+
+在同一台 16 线程压测机上，用 13 个并发档位（100/500/1000/1200/1400/1600/1800/2000/2200/2500/3000/4000/5000）
+定位四个工具（gostress / k6 / Locust / JMeter）“压测机先成为瓶颈”的位置。回环拓扑，靶机与压测机同机。
+
+| 工具 | 整机 CPU 90% | 95% | 吞吐拐点（距峰值 <1%） | 推荐单机上限 |
+|---|---:|---:|---:|---:|
+| JMeter | ≈1395 VU | ≈1525 VU | ≈1800 VU | ≤1000 VU（内存受限） |
+| k6 | ≈1090 VU | ≈1200 VU | ≈1800 VU | ≤600–800 VU |
+| Locust | ≈1400 VU | ≈1670 VU | ≈1000 VU | ≤400–500 VU |
+| gostress | ≈1570 VU | ≈1750 VU | ≈3000 VU | ≤1200 VU |
+
+5000 VU 时生成端 10.4–13.0 核 + 靶机 2.2–4.7 核 = 15.1–15.3 核（16 线程），没有余量。
+
+**JMeter 的短板是内存不是 CPU**：100 VU 523 MB（JVM 基线），5000 VU 6.6 GB（1.3 MB/VU，
+gostress 的 7 倍）；10000 VU 需要 20 个 JVM、峰值 10.5 GB，45 s 计划实际跑 105.7 s，单机不可用。
+
+**功率墙**：i7-12650H PL1=45W，连续压测下 P 核从 3.8 GHz 降到 3.2 GHz（−16%），
+同样 5000 VU 的 QPS 从 180.5k 掉到 144.6k（−20%）。绝对 QPS 应带 ±20% 误差带。
+
+完整表格、拐点口径与复现见 [瓶颈拐点分析](reports/2026-11-30-bottleneck-knee-analysis.md)，
+数据见 [summary.csv](reports/assets/three-way-fine/summary.csv)。

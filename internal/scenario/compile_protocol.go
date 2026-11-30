@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"fmt"
 	"net/url"
 	"strings"
 	"time"
@@ -8,7 +9,7 @@ import (
 	"gostress/internal/exec"
 )
 
-func (b *builder) compileHTTPEndpoint(def *yamlHTTPEndpoint, name string) Step {
+func (b *builder) compileHTTPEndpoint(def *yamlHTTPEndpoint, name, group string) Step {
 	if t, err := CompileTemplate(def.Path); err == nil {
 		if raw, ok := t.Static(); ok {
 			if u, err := url.Parse(raw); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
@@ -19,7 +20,7 @@ func (b *builder) compileHTTPEndpoint(def *yamlHTTPEndpoint, name string) Step {
 		}
 	}
 	st := b.compileRequest(&yamlRequest{
-		Name: name, Method: def.Method, Path: def.Path, Headers: def.Headers,
+		Name: name, Group: group, Method: def.Method, Path: def.Path, Headers: def.Headers,
 		Body: def.Body, Expect: def.Expect, Extract: def.Extract,
 		TimeoutMS: def.TimeoutMS, ContinueOnError: def.ContinueOnError,
 	}, 0)
@@ -29,9 +30,9 @@ func (b *builder) compileHTTPEndpoint(def *yamlHTTPEndpoint, name string) Step {
 	return st
 }
 
-func (b *builder) compileWebSocketEndpoint(def *yamlWebSocketEndpoint, name string) Step {
+func (b *builder) compileWebSocketEndpoint(def *yamlWebSocketEndpoint, name, group string) Step {
 	st := &ProtocolStep{
-		Name: name, Kind: exec.ProtocolWebSocket,
+		Name: name, Group: group, Kind: exec.ProtocolWebSocket,
 		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
 	}
 	if strings.TrimSpace(def.URL) == "" {
@@ -85,7 +86,7 @@ func (b *builder) compileWebSocketEndpoint(def *yamlWebSocketEndpoint, name stri
 	return st
 }
 
-func (b *builder) compileMySQLEndpoint(def *yamlMySQLEndpoint, name string, conns *connectionSet) Step {
+func (b *builder) compileMySQLEndpoint(def *yamlMySQLEndpoint, name string, conns *connectionSet, group string) Step {
 	if !b.requireConnection(def.Connection, exec.ProtocolMySQL, name, conns) {
 		return nil
 	}
@@ -114,7 +115,7 @@ func (b *builder) compileMySQLEndpoint(def *yamlMySQLEndpoint, name string, conn
 		return nil
 	}
 	st := &ProtocolStep{
-		Name: name, Kind: exec.ProtocolMySQL, Connection: def.Connection,
+		Name: name, Group: group, Kind: exec.ProtocolMySQL, Connection: def.Connection,
 		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
 	}
 	st.ExpectedStatus, st.Assertions = b.compileExpectations(def.Expect, 0, false)
@@ -124,7 +125,7 @@ func (b *builder) compileMySQLEndpoint(def *yamlMySQLEndpoint, name string, conn
 	return st
 }
 
-func (b *builder) compileClickHouseEndpoint(def *yamlClickHouseEndpoint, name string, conns *connectionSet) Step {
+func (b *builder) compileClickHouseEndpoint(def *yamlClickHouseEndpoint, name string, conns *connectionSet, group string) Step {
 	if !b.requireConnection(def.Connection, exec.ProtocolClickHouse, name, conns) {
 		return nil
 	}
@@ -133,7 +134,7 @@ func (b *builder) compileClickHouseEndpoint(def *yamlClickHouseEndpoint, name st
 		return nil
 	}
 	st := &ProtocolStep{
-		Name: name, Kind: exec.ProtocolClickHouse, Connection: def.Connection,
+		Name: name, Group: group, Kind: exec.ProtocolClickHouse, Connection: def.Connection,
 		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
 	}
 	st.ExpectedStatus, st.Assertions = b.compileExpectations(def.Expect, 0, true)
@@ -143,7 +144,7 @@ func (b *builder) compileClickHouseEndpoint(def *yamlClickHouseEndpoint, name st
 	return st
 }
 
-func (b *builder) compileKafkaEndpoint(def *yamlKafkaEndpoint, name string, conns *connectionSet) Step {
+func (b *builder) compileKafkaEndpoint(def *yamlKafkaEndpoint, name string, conns *connectionSet, group string) Step {
 	if !b.requireConnection(def.Connection, exec.ProtocolKafka, name, conns) {
 		return nil
 	}
@@ -166,7 +167,7 @@ func (b *builder) compileKafkaEndpoint(def *yamlKafkaEndpoint, name string, conn
 		}
 	}
 	st := &ProtocolStep{
-		Name: name, Kind: exec.ProtocolKafka, Connection: def.Connection,
+		Name: name, Group: group, Kind: exec.ProtocolKafka, Connection: def.Connection,
 		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
 	}
 	st.ExpectedStatus, st.Assertions = b.compileExpectations(def.Expect, 0, false)
@@ -303,4 +304,135 @@ func (b *builder) compileTimeout(ms int) time.Duration {
 		return 0
 	}
 	return time.Duration(ms) * time.Millisecond
+}
+
+// compileGRPCEndpoint compiles one unary gRPC call.
+func (b *builder) compileGRPCEndpoint(def *yamlGRPCEndpoint, name string, conns *connectionSet, group string) Step {
+	if !b.requireConnection(def.Connection, exec.ProtocolGRPC, name, conns) {
+		return nil
+	}
+	method := strings.TrimSpace(def.Method)
+	if method == "" {
+		b.errf(0, "endpoint %q grpc.method is required (format /package.Service/Method)", name)
+		return nil
+	}
+	if !strings.HasPrefix(method, "/") {
+		method = "/" + method
+	}
+	if strings.Count(method, "/") != 2 || strings.TrimPrefix(method, "/") == "" {
+		b.errf(0, "endpoint %q grpc.method must be /package.Service/Method", name)
+		return nil
+	}
+	if len(method) > 300 {
+		b.errf(0, "endpoint %q grpc.method is too long (max 300)", name)
+		return nil
+	}
+	step := &ProtocolStep{
+		Name: name, Group: group, Kind: exec.ProtocolGRPC, Connection: def.Connection,
+		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
+	}
+	grpcStep := &GRPCStep{Method: method}
+	if strings.TrimSpace(def.Body) != "" {
+		body, ok := b.compileOptionalTemplate(def.Body, maxRequestBody, name, "grpc.body")
+		if !ok {
+			return nil
+		}
+		grpcStep.Body = body
+	}
+	metadata := b.compileHeaders(def.Metadata, 0, "grpc metadata")
+	grpcStep.Metadata = metadata
+	step.GRPC = grpcStep
+	step.ExpectedStatus, step.Assertions = b.compileExpectations(def.Expect, 0, false)
+	step.Extractors = b.compileExtractors(def.Extract, 0, true)
+	b.requests++
+	return step
+}
+
+// compilePostgresEndpoint compiles one PostgreSQL query or exec.
+func (b *builder) compilePostgresEndpoint(def *yamlPostgresEndpoint, name string, conns *connectionSet, group string) Step {
+	if !b.requireConnection(def.Connection, exec.ProtocolPostgres, name, conns) {
+		return nil
+	}
+	mode := strings.ToLower(strings.TrimSpace(def.Mode))
+	if mode == "" {
+		mode = "query"
+	}
+	if mode != "query" && mode != "exec" {
+		b.errf(0, "endpoint %q postgres.mode must be query or exec", name)
+		return nil
+	}
+	if strings.TrimSpace(def.SQL) == "" {
+		b.errf(0, "endpoint %q postgres.sql is required", name)
+		return nil
+	}
+	query, ok := b.compileOperationTemplate(def.SQL, name, "postgres.sql")
+	if !ok {
+		return nil
+	}
+	if len(def.Args) > maxArgs {
+		b.errf(0, "endpoint %q postgres.args exceeds %d entries", name, maxArgs)
+		return nil
+	}
+	args := make([]*Template, 0, len(def.Args))
+	for i, arg := range def.Args {
+		t, ok := b.compileOperationTemplate(arg, name, fmt.Sprintf("postgres.args[%d]", i))
+		if !ok {
+			return nil
+		}
+		args = append(args, t)
+	}
+	maxRows := def.MaxRows
+	if maxRows == 0 {
+		maxRows = 100
+	}
+	if maxRows < 1 || maxRows > maxMySQLRows {
+		b.errf(0, "endpoint %q postgres.max_rows must be between 1 and %d", name, maxMySQLRows)
+		return nil
+	}
+	st := &ProtocolStep{
+		Name: name, Group: group, Kind: exec.ProtocolPostgres, Connection: def.Connection,
+		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
+	}
+	st.ExpectedStatus, st.Assertions = b.compileExpectations(def.Expect, 0, false)
+	st.Extractors = b.compileExtractors(def.Extract, 0, true)
+	st.SQL = &SQLStep{Mode: mode, Query: query, Args: args, MaxRows: maxRows}
+	b.requests++
+	return st
+}
+
+// compileRedisEndpoint compiles one Redis command.
+func (b *builder) compileRedisEndpoint(def *yamlRedisEndpoint, name string, conns *connectionSet, group string) Step {
+	if !b.requireConnection(def.Connection, exec.ProtocolRedis, name, conns) {
+		return nil
+	}
+	command := strings.ToUpper(strings.TrimSpace(def.Command))
+	if command == "" {
+		b.errf(0, "endpoint %q redis.command is required", name)
+		return nil
+	}
+	if len(command) > 64 {
+		b.errf(0, "endpoint %q redis.command is too long (max 64)", name)
+		return nil
+	}
+	if len(def.Args) > maxArgs {
+		b.errf(0, "endpoint %q redis.args has too many entries (max %d)", name, maxArgs)
+		return nil
+	}
+	args := make([]*Template, 0, len(def.Args))
+	for i, arg := range def.Args {
+		t, ok := b.compileOperationTemplate(arg, name, fmt.Sprintf("redis.args[%d]", i))
+		if !ok {
+			return nil
+		}
+		args = append(args, t)
+	}
+	st := &ProtocolStep{
+		Name: name, Group: group, Kind: exec.ProtocolRedis, Connection: def.Connection,
+		Timeout: b.compileTimeout(def.TimeoutMS), ContinueOnError: def.ContinueOnError,
+	}
+	st.ExpectedStatus, st.Assertions = b.compileExpectations(def.Expect, 0, false)
+	st.Extractors = b.compileExtractors(def.Extract, 0, true)
+	st.Redis = &RedisStep{Command: command, Args: args}
+	b.requests++
+	return st
 }

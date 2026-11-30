@@ -1,9 +1,11 @@
 GO ?= go
+DOCKER ?= docker
 VERSION ?= dev
+IMAGE ?= gostress:$(VERSION)
 LDFLAGS := -s -w -X gostress/internal/version.Version=$(VERSION)
 OUT := dist
 
-.PHONY: all build test race vet fmt check cross clean examples serve harness coverage
+.PHONY: all build test race vet fmt check cross clean examples serve harness coverage docker docker-up docker-down
 
 NODE ?= node
 HARNESS ?= node scripts/harness/check-all.mjs
@@ -43,6 +45,7 @@ check:
 
 cross:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-amd64 ./cmd/gostress
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/mockapi-linux-amd64 ./examples/mockapi
 	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-arm64 ./cmd/gostress
 	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-amd64 ./cmd/gostress
 	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-arm64 ./cmd/gostress
@@ -53,6 +56,20 @@ examples:
 
 serve: build
 	$(OUT)/gostress serve
+
+# 容器镜像：源码构建（需要能拉取 golang/alpine 与 Go 模块）。
+docker:
+	$(DOCKER) build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+# 容器镜像：复用 cross 产物，服务器不装 Go 工具链也能构建。
+docker-prebuilt: cross
+	$(DOCKER) build -f Dockerfile.prebuilt --build-arg VERSION=$(VERSION) -t $(IMAGE) .
+
+docker-up:
+	$(DOCKER) compose up -d --build
+
+docker-down:
+	$(DOCKER) compose down
 
 clean:
 	rm -rf $(OUT) data coverage.out coverage.html

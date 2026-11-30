@@ -55,6 +55,7 @@ test('home renders the launch form, host card and recent runs', async () => {
   assert.match(main.textContent, /test-host/);
   assert.equal(document.getElementById('f-users').value, '120');
   assert.equal(document.getElementById('f-script').value, 's1');
+  assert.equal(document.getElementById('f-ws-base-url').value, '');
   assert.match(document.getElementById('script-hint').textContent, /demo.yaml/);
   assert.equal(document.querySelectorAll('.mini-canvas').length, 2);
   assert.equal(document.getElementById('run-form').hidden, false);
@@ -136,9 +137,11 @@ test('home form toggles, random seed and reset work', async () => {
   click(document.getElementById('btn-random-seed'));
   assert.notEqual(document.getElementById('f-seed').value, '');
   document.getElementById('f-name').value = 'changed';
+  document.getElementById('f-ws-base-url').value = 'ws://127.0.0.1:9000';
   click(document.getElementById('btn-reset'));
   await clock.flush();
   assert.equal(document.getElementById('f-name').value, '');
+  assert.equal(document.getElementById('f-ws-base-url').value, '');
   assert.equal(document.getElementById('f-seed').value, originalSeed);
   setValue(document.getElementById('f-script'), 's1', 'change');
 });
@@ -173,12 +176,15 @@ test('home submit validates the form and starts a run', async () => {
   assert.equal(document.getElementById('form-errors').hidden, false);
 
   setValue(document.getElementById('f-users'), '50');
+  setValue(document.getElementById('f-ws-base-url'), 'ws://127.0.0.1:8080', 'input');
   click(document.getElementById('btn-start'));
   await clock.flush();
   assert.equal(document.getElementById('form-errors').hidden, true);
   assert.equal(navigations.length, 1);
   assert.deepEqual(navigations[0], ['/runs/r1', undefined]);
-  assert.ok(api.calls.some((call) => call.method === 'POST' && call.url.endsWith('/runs')));
+  const startCall = api.calls.find((call) => call.method === 'POST' && call.url.endsWith('/runs'));
+  assert.ok(startCall);
+  assert.equal(JSON.parse(startCall.body).ws_base_url, 'ws://127.0.0.1:8080');
 });
 
 test('home submit reports active-run conflicts and generic failures', async () => {

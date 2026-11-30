@@ -150,6 +150,44 @@ variables:
 
 - Web UI 的 POST /api/v1/scripts/validate 返回 errors[].line/column。
 
+## 分组（v1/v2 通用）
+
+请求、事务与 v2 接口可声明 `group`，用于报告里的分组聚合（QPS/TPS/P95/失败率）：
+
+~~~yaml
+- request: {path: /login, group: auth}
+- transaction: {name: checkout, group: buy, steps: [...]}
+~~~
+
+语义见 [指标口径 · 分组与自定义指标](metrics.md#131-group-维度)。
+
+## 数据参数化（v1/v2 通用）
+
+顶层 `datasets` 声明 CSV 数据集，模板用 `{{data.<数据集>.<列>}}` 取值：
+
+~~~yaml
+datasets:
+  - {name: users, file: data/users.csv, mode: per-vu}
+  - {name: orders, file: data/orders.csv, mode: unique}
+~~~
+
+完整语义（模式/游标/限制/安全边界）见 [数据参数化](datasets.md)。
+
+## 阈值（v1/v2 通用）
+
+顶层 `thresholds` 声明运行后的门禁断言，语法与语义见 [阈值与 CI 门禁](thresholds.md)：
+
+~~~yaml
+thresholds:
+  - {stat: qps, gte: 1000}
+  - {scope: request, name: "商品列表", stat: p95, lt: 200}
+  - {scope: transaction, name: "下单事务", stat: p99, lt: 500, abort_on_fail: true, delay_abort_eval: 10s}
+~~~
+
+- 只允许一个比较器：`op`+`value` 或 `lt`/`lte`/`gt`/`gte` 之一。
+- 场景阈值与运行配置/CLI 阈值合并；总数上限 50。
+- 阈值不参与执行计划，只影响运行结束后的门禁与退出码。
+
 ## 完整示例
 
 参见：
@@ -227,6 +265,9 @@ endpoints:
       value: '{"id":"{{uuid}}"}'
 ~~~
 
+- WebSocket 的 `url` 必须是绝对 ws(s) URL；跨环境切换 target 时用运行配置的
+  `ws_base_url` 覆盖 origin，path/query 保持不变。
+
 ### transactions
 
 每个事务有唯一 name、weight、可选 wait_ms、continue_on_error，步骤按顺序引用接口：
@@ -254,11 +295,17 @@ transactions:
 - continue_on_error 在事务级与 endpoint 级都可用；步骤也支持 sleep/set。
 - 事务步骤不支持嵌套 transaction/request；需要 HTTP 原生步骤请用 endpoint 或 v1。
 
-### base_url
+### base_url 与 ws_base_url
 
 - v2 纯 WS/MySQL/ClickHouse/Kafka 场景允许 base_url 为空。
 - 存在 HTTP 相对路径时必须有 base_url（运行配置覆盖或 defaults）。
 - 所有 HTTP path 都是绝对 http(s) URL 时也可为空。
+- 同一次运行要分别指定 HTTP 与 WebSocket 目标时，运行配置使用 `base_url` +
+  `ws_base_url`（API 字段 `ws_base_url`，CLI `--ws-base-url`）。`ws_base_url` 只接受
+  `ws://host[:port]` / `wss://host[:port]` 这样的 origin（可带结尾 `/`），不接受 path/query/fragment。
+- 设置 `ws_base_url` 后，所有 `websocket.url` 的 scheme/host/port 被统一替换，
+  path/query 仍取脚本；留空时完全按脚本内的绝对 ws(s) URL 连接。
+- `ws_base_url` 是运行级配置，不写入场景 defaults；WS 为单目标，`base_urls` 加权只作用于 HTTP。
 
 ### 校验与限制
 
@@ -266,4 +313,4 @@ transactions:
 - 未知连接引用、kind/protocol 不匹配、重复名、空事务/接口、错误 enum、超限都会给出错误路径。
 - 未使用的 endpoint/connection 给出 warning；连接密码为明文字面量时给出安全 warning。
 - v2 示例：examples/multi-protocol.yaml、examples/multi-protocol.scenario.json。
-- 图形化构建器：#/scenario，保存为 v2 JSON；导入只接受构建器导出的 JSON，手写 YAML 用源码编辑器。
+- 图形化构建器：#/scenario，事务区支持拖拽接口组件入事务、拖拽步骤排序（保留上移/下移按钮作为键盘/触屏回退）；保存为 v2 JSON；导入只接受构建器导出的 JSON，手写 YAML 用源码编辑器。

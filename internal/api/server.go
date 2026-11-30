@@ -144,6 +144,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /api/v1/runs/{id}/stop", s.handleStopRun)
 	s.mux.HandleFunc("POST /api/v1/runs/{id}/abort", s.handleAbortRun)
 	s.mux.HandleFunc("GET /api/v1/runs/{id}/report", s.handleGetReport)
+	s.mux.HandleFunc("GET /api/v1/runs/{id}/report.html", s.handleReportHTML)
 	s.mux.HandleFunc("GET /api/v1/runs/{id}/export.zip", s.handleExport)
 	s.mux.HandleFunc("DELETE /api/v1/runs/{id}", s.handleDeleteRun)
 	s.mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -160,6 +161,14 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "internal", "internal server error")
 		}
 	}()
+	if r.URL.Path == "/metrics" {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			writeError(w, http.StatusMethodNotAllowed, "method_not_allowed", "method not allowed")
+			return
+		}
+		s.handleMetrics(w, r)
+		return
+	}
 	if strings.HasPrefix(r.URL.Path, "/api/") {
 		w.Header().Set("Cache-Control", "no-store")
 		s.mux.ServeHTTP(w, r)

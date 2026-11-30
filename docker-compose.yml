@@ -1,0 +1,49 @@
+# gostress 单机部署：内置 Web UI + 压测引擎。
+#
+#   docker compose up -d --build     # 构建并后台启动
+#   docker compose logs -f           # 查看日志
+#   docker compose down              # 停止（数据保留在 ./data）
+#
+# 可覆盖的环境变量（也可写进 .env）：
+#   GOSTRESS_PORT       宿主机端口，默认 8089
+#   GOSTRESS_VERSION    镜像标签/版本号，默认 dev
+#   GOSTRESS_DATA       数据目录，默认 ./data
+#   GOSTRESS_GOPROXY    容器内构建使用的 Go 模块代理
+#   GOSTRESS_RUNTIME_IMAGE  运行阶段基础镜像，默认 alpine:3.22；受限网络可指向本地已有标签
+#   TZ                  容器时区，默认 Asia/Shanghai
+#
+# 安全提示：gostress 没有鉴权。默认端口映射绑定所有网卡（0.0.0.0），
+# 只应部署在可信局域网；需要跨网访问时改用 "127.0.0.1:${GOSTRESS_PORT:-8089}:8089"
+# 并通过 SSH 隧道访问，文档见 docs/docker.md。
+
+name: gostress
+
+services:
+  gostress:
+    image: gostress:${GOSTRESS_VERSION:-dev}
+    build:
+      context: .
+      dockerfile: ${GOSTRESS_DOCKERFILE:-Dockerfile}
+      args:
+        VERSION: ${GOSTRESS_VERSION:-dev}
+        GOPROXY: ${GOSTRESS_GOPROXY:-https://proxy.golang.org,direct}
+        RUNTIME_IMAGE: ${GOSTRESS_RUNTIME_IMAGE:-alpine:3.22}
+    container_name: gostress
+    restart: unless-stopped
+    ports:
+      - "${GOSTRESS_PORT:-8089}:8089"
+    volumes:
+      - ${GOSTRESS_DATA:-./data}:/data
+    environment:
+      GOSTRESS_DATA_DIR: /data
+      TZ: ${TZ:-Asia/Shanghai}
+    # 压测需要大量并发连接：提高文件描述符上限；宿主 hard limit 较小时请下调。
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 1048576
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "3"

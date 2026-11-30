@@ -292,3 +292,5 @@ func TestYAMLExecutorSleepBranches(t *testing.T) {
 		t.Fatalf("canceled sleep error = %v", err)
 	}
 }
+
+func (h *stubHost) RecordCustom(name, kind string, value float64) {}

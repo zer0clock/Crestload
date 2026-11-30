@@ -18,6 +18,8 @@ type yamlScenario struct {
 	Connections  []*yamlConnection     `yaml:"connections"`
 	Endpoints    []*yamlEndpoint       `yaml:"endpoints"`
 	Transactions []*yamlTransactionDef `yaml:"transactions"`
+	Thresholds   []*yamlThreshold      `yaml:"thresholds"`
+	Datasets     []*yamlDataset        `yaml:"datasets"`
 }
 
 type yamlDefaults struct {
@@ -101,6 +103,7 @@ func (s *yamlStep) UnmarshalYAML(node *yaml.Node) error {
 
 type yamlRequest struct {
 	Name            string                  `yaml:"name"`
+	Group           string                  `yaml:"group"`
 	Method          string                  `yaml:"method"`
 	Path            string                  `yaml:"path"`
 	Headers         map[string]string       `yaml:"headers"`
@@ -127,6 +130,7 @@ type yamlExtract struct {
 
 type yamlTransaction struct {
 	Name            string      `yaml:"name"`
+	Group           string      `yaml:"group"`
 	ContinueOnError bool        `yaml:"continue_on_error"`
 	Steps           []*yamlStep `yaml:"steps"`
 }

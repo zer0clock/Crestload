@@ -135,3 +135,5 @@ transactions:
 		t.Fatalf("err = %v", err)
 	}
 }
+
+func (h *protoStubHost) RecordCustom(name, kind string, value float64) {}

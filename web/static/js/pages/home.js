@@ -5,7 +5,6 @@ import { buildRunConfig, initialRunFormValues, randomSeed } from '../config-form
 import { hostRows } from '../chart-data.js';
 import { ChartGroup, LineChart } from '../chart.js';
 import {
-  escapeHTML,
   html,
   mount,
   qs,
@@ -154,9 +153,14 @@ export function homePage(container, ctx) {
                     <p class="help" id="script-hint"></p>
                   </div>
                   <div class="field span-2">
-                    <label for="f-base-url">目标 base_url</label>
+                    <label for="f-base-url">目标 base_url（HTTP）</label>
                     <input id="f-base-url" name="baseUrl" spellcheck="false" autocomplete="off" placeholder="http://localhost:8080">
                     <p class="help">脚本使用相对路径时必填；留空沿用脚本内定义的地址。</p>
+                  </div>
+                  <div class="field span-2">
+                    <label for="f-ws-base-url">目标 ws_base_url（WebSocket）</label>
+                    <input id="f-ws-base-url" name="wsBaseUrl" spellcheck="false" autocomplete="off" placeholder="ws://localhost:8080">
+                    <p class="help">设置后覆盖脚本内 WebSocket 地址的 origin（scheme/host/port），path/query 仍取脚本；留空保持原样。</p>
                   </div>
                   <div class="field">
                     <label for="f-users">并发用户 users</label>
@@ -234,6 +238,51 @@ export function homePage(container, ctx) {
                   </div>
                 </details>
 
+                <details class="advanced">
+                  <summary>阈值 thresholds（门禁）</summary>
+                  <div class="form-grid">
+                    <div class="field span-2">
+                      <label for="f-thresholds">每条一行：stat op value [abort]</label>
+                      <textarea id="f-thresholds" rows="3" spellcheck="false" placeholder="latency_request_p95 &lt; 300&#10;failure_rate &lt;= 0.01 abort"></textarea>
+                      <p class="help">全局统计量：qps / tps / failure_rate / latency_request_p95 / latency_transaction_p99 等；带作用域写成 request:name.p95 &lt; 300 或 transaction:checkout.p95 &lt; 500。</p>
+                    </div>
+                    <div class="field">
+                      <label for="f-warmup">预热 warmup_seconds</label>
+                      <input id="f-warmup" type="number" min="0" step="1" placeholder="0">
+                      <p class="help">排除开头若干秒，用于稳定状态视图。</p>
+                    </div>
+                  </div>
+                </details>
+
+                <details class="advanced">
+                  <summary>负载模型 profile（可选）</summary>
+                  <div class="form-grid">
+                    <div class="field">
+                      <label for="f-executor">执行器 executor</label>
+                      <select id="f-executor">
+                        <option value="">使用 users/spawn_rate/duration</option>
+                        <option value="constant-vus">constant-vus</option>
+                        <option value="ramping-vus">ramping-vus</option>
+                        <option value="constant-arrival-rate">constant-arrival-rate</option>
+                        <option value="ramping-arrival-rate">ramping-arrival-rate</option>
+                      </select>
+                    </div>
+                    <div class="field span-2">
+                      <label for="f-stages">阶段 stages（target,duration_seconds 每行一个）</label>
+                      <textarea id="f-stages" rows="3" spellcheck="false" placeholder="5,60&#10;20,120&#10;0,30"></textarea>
+                      <p class="help">VU 执行器 target 为并发数；到达率执行器 target 为每秒迭代数（支持小数）。</p>
+                    </div>
+                    <div class="field">
+                      <label for="f-prealloc">预分配 VU pre_allocated_vus</label>
+                      <input id="f-prealloc" type="number" min="1" step="1" placeholder="仅到达率模型">
+                    </div>
+                    <div class="field">
+                      <label for="f-graceful">优雅停止 graceful_stop_seconds</label>
+                      <input id="f-graceful" type="number" min="0" step="1" placeholder="默认 30">
+                    </div>
+                  </div>
+                </details>
+
                 <div class="form-actions">
                   <button type="submit" class="btn btn-primary btn-lg" id="btn-start">${icon('play', 16)} 启动压测</button>
                   <button type="button" class="btn btn-ghost" id="btn-reset">重置默认值</button>
@@ -294,7 +343,7 @@ export function homePage(container, ctx) {
         </header>
         <div class="host-unavailable">
           <p class="state-title">压测机监控暂不可用</p>
-          <p class="state-detail">${error ? escapeHTML(error.message) : '等待首个采样点…'}</p>
+          <p class="state-detail">${error ? error.message : '等待首个采样点…'}</p>
           <p class="help">后端 host API 就绪后会自动恢复。</p>
         </div>`;
     }
@@ -339,7 +388,7 @@ export function homePage(container, ctx) {
       <dl class="kv-list compact host-meta">
         <div class="kv-row"><dt>CPU</dt><dd class="mono">${fmtText(environment.cpu_model, '—')} · ${fmtInt(environment.cpus ?? environment.cpu_cores)} 核</dd></div>
         <div class="kv-row"><dt>内存</dt><dd class="mono">${fmtMB(memory.used_mb)} / ${fmtMB(memory.total_mb)}</dd></div>
-        <div class="kv-row"><dt>数据盘</dt><dd class="mono" title="${escapeHTML(fmtText(dataDisk.mount, ''))}">${fmtMount(dataDisk.mount)} · ${fmtPctShort(dataDisk.used_percent)} 已用</dd></div>
+        <div class="kv-row"><dt>数据盘</dt><dd class="mono" title="${fmtText(dataDisk.mount, '')}">${fmtMount(dataDisk.mount)} · ${fmtPctShort(dataDisk.used_percent)} 已用</dd></div>
         <div class="kv-row"><dt>进程 RSS</dt><dd class="mono">${fmtMB(processInfo.rss_mb)} · ${fmtInt(processInfo.goroutines)} goroutines</dd></div>
         <div class="kv-row"><dt>Uptime</dt><dd class="mono">${fmtUptime(environment.uptime_seconds)}</dd></div>
         <div class="kv-row"><dt>采样</dt><dd class="mono" id="home-host-sampled">${fmtRelative(current.sampled_at)}</dd></div>
@@ -517,6 +566,7 @@ export function homePage(container, ctx) {
       name: get('#f-name'),
       scriptId: get('#f-script'),
       baseUrl: get('#f-base-url'),
+      wsBaseUrl: get('#f-ws-base-url'),
       users: get('#f-users'),
       spawnRate: get('#f-spawn-rate'),
       durationSeconds: get('#f-duration'),
@@ -532,6 +582,12 @@ export function homePage(container, ctx) {
       headersText: get('#f-headers'),
       variablesText: get('#f-variables'),
       seed: get('#f-seed'),
+      thresholdsText: get('#f-thresholds'),
+      executor: get('#f-executor'),
+      stagesText: get('#f-stages'),
+      preAllocatedVUs: get('#f-prealloc'),
+      gracefulStopSeconds: get('#f-graceful'),
+      warmupSeconds: get('#f-warmup'),
     };
   }
 
@@ -545,6 +601,7 @@ export function homePage(container, ctx) {
     set('#f-name', values.name);
     set('#f-script', values.scriptId);
     set('#f-base-url', values.baseUrl);
+    set('#f-ws-base-url', values.wsBaseUrl);
     set('#f-users', values.users);
     set('#f-spawn-rate', values.spawnRate);
     set('#f-duration', values.durationSeconds);
@@ -560,6 +617,12 @@ export function homePage(container, ctx) {
     set('#f-headers', values.headersText);
     set('#f-variables', values.variablesText);
     set('#f-seed', values.seed);
+    set('#f-thresholds', values.thresholdsText);
+    set('#f-executor', values.executor);
+    set('#f-stages', values.stagesText);
+    set('#f-prealloc', values.preAllocatedVUs);
+    set('#f-graceful', values.gracefulStopSeconds);
+    set('#f-warmup', values.warmupSeconds);
     const thinkGrid = qs('#think-grid', container);
     if (thinkGrid) thinkGrid.hidden = !values.thinkEnabled;
   }

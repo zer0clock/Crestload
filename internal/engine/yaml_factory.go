@@ -1,8 +1,10 @@
 package engine
 
 import (
+	"strings"
 	"sync"
 
+	"gostress/internal/dataset"
 	"gostress/internal/exec"
 	"gostress/internal/model"
 	"gostress/internal/proto"
@@ -17,7 +19,9 @@ type YAMLFactory struct {
 	env         func(string) string
 	runID       string
 	baseURL     string
+	wsBaseURL   string
 	connections map[string]exec.Connection
+	datasets    []*dataset.Pool
 
 	once     sync.Once
 	protocol *proto.Runtime
@@ -40,6 +44,15 @@ func NewYAMLFactoryWithConnections(scn *scenario.Scenario, connections map[strin
 		scn: scn, cfg: cfg, env: env, runID: runID, baseURL: baseURL,
 		connections: connections,
 	}
+}
+
+// SetDatasets attaches the loaded data sets used per VU iteration.
+func (f *YAMLFactory) SetDatasets(pools []*dataset.Pool) { f.datasets = pools }
+
+// SetWSBaseURL sets the run-level WebSocket origin override. An empty value
+// preserves every endpoint URL unchanged.
+func (f *YAMLFactory) SetWSBaseURL(base string) {
+	f.wsBaseURL = strings.TrimRight(strings.TrimSpace(base), "/")
 }
 
 // Protocols lazily creates the protocol runtime. It is called by the engine

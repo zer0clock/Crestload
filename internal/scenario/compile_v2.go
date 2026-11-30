@@ -113,6 +113,21 @@ func (b *builder) compileEndpoint(ye *yamlEndpoint, index int, name string, conn
 	if ye.Kafka != nil {
 		blocks++
 	}
+	if ye.GRPC != nil {
+		blocks++
+	}
+	if ye.Postgres != nil {
+		blocks++
+	}
+	if ye.Redis != nil {
+		blocks++
+	}
+	if ye.MQTT != nil {
+		blocks++
+	}
+	if ye.RocketMQ != nil {
+		blocks++
+	}
 	if blocks != 1 {
 		b.errf(0, "endpoints[%d] must contain exactly one protocol block", index)
 		return nil
@@ -123,31 +138,61 @@ func (b *builder) compileEndpoint(ye *yamlEndpoint, index int, name string, conn
 			b.errf(0, "endpoints[%d] protocol is http but http block is missing", index)
 			return nil
 		}
-		return b.compileHTTPEndpoint(ye.HTTP, name)
+		return b.compileHTTPEndpoint(ye.HTTP, name, strings.TrimSpace(ye.Group))
 	case "websocket":
 		if ye.WebSocket == nil {
 			b.errf(0, "endpoints[%d] protocol is websocket but websocket block is missing", index)
 			return nil
 		}
-		return b.compileWebSocketEndpoint(ye.WebSocket, name)
+		return b.compileWebSocketEndpoint(ye.WebSocket, name, strings.TrimSpace(ye.Group))
 	case "mysql":
 		if ye.MySQL == nil {
 			b.errf(0, "endpoints[%d] protocol is mysql but mysql block is missing", index)
 			return nil
 		}
-		return b.compileMySQLEndpoint(ye.MySQL, name, conns)
+		return b.compileMySQLEndpoint(ye.MySQL, name, conns, strings.TrimSpace(ye.Group))
 	case "clickhouse":
 		if ye.ClickHouse == nil {
 			b.errf(0, "endpoints[%d] protocol is clickhouse but clickhouse block is missing", index)
 			return nil
 		}
-		return b.compileClickHouseEndpoint(ye.ClickHouse, name, conns)
+		return b.compileClickHouseEndpoint(ye.ClickHouse, name, conns, strings.TrimSpace(ye.Group))
 	case "kafka":
 		if ye.Kafka == nil {
 			b.errf(0, "endpoints[%d] protocol is kafka but kafka block is missing", index)
 			return nil
 		}
-		return b.compileKafkaEndpoint(ye.Kafka, name, conns)
+		return b.compileKafkaEndpoint(ye.Kafka, name, conns, strings.TrimSpace(ye.Group))
+	case "grpc":
+		if ye.GRPC == nil {
+			b.errf(0, "endpoints[%d] protocol is grpc but grpc block is missing", index)
+			return nil
+		}
+		return b.compileGRPCEndpoint(ye.GRPC, name, conns, strings.TrimSpace(ye.Group))
+	case "postgres":
+		if ye.Postgres == nil {
+			b.errf(0, "endpoints[%d] protocol is postgres but postgres block is missing", index)
+			return nil
+		}
+		return b.compilePostgresEndpoint(ye.Postgres, name, conns, strings.TrimSpace(ye.Group))
+	case "redis":
+		if ye.Redis == nil {
+			b.errf(0, "endpoints[%d] protocol is redis but redis block is missing", index)
+			return nil
+		}
+		return b.compileRedisEndpoint(ye.Redis, name, conns, strings.TrimSpace(ye.Group))
+	case "mqtt":
+		if ye.MQTT == nil {
+			b.errf(0, "endpoints[%d] protocol is mqtt but mqtt block is missing", index)
+			return nil
+		}
+		return b.compileMQTTEndpoint(ye.MQTT, name, conns, strings.TrimSpace(ye.Group))
+	case "rocketmq":
+		if ye.RocketMQ == nil {
+			b.errf(0, "endpoints[%d] protocol is rocketmq but rocketmq block is missing", index)
+			return nil
+		}
+		return b.compileRocketMQEndpoint(ye.RocketMQ, name, conns, strings.TrimSpace(ye.Group))
 	default:
 		b.errf(0, "endpoints[%d] has unsupported protocol %q", index, ye.Protocol)
 		return nil
@@ -188,7 +233,7 @@ func (b *builder) compileTransactions(scn *Scenario, defs []*yamlTransactionDef,
 			b.errf(0, "transaction %q must have at least one step", name)
 			continue
 		}
-		tx := &TransactionStep{Name: name, ContinueOnError: td.ContinueOnError, Steps: steps}
+		tx := &TransactionStep{Name: name, Group: strings.TrimSpace(td.Group), ContinueOnError: td.ContinueOnError, Steps: steps}
 		scn.Flows = append(scn.Flows, &Flow{Name: name, Weight: weight, Wait: wait, Steps: []Step{tx}})
 		b.transactions++
 	}

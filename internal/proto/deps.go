@@ -43,17 +43,19 @@ type kafkaConsumer interface {
 // deps holds the injectable driver seams. Production uses defaultDeps; tests
 // replace only the expensive/external pieces.
 type deps struct {
-	openDB      func(cfg exec.MySQLConfig, dsn string) (sqlPool, error)
-	newProducer func(cfg exec.KafkaConfig) (kafkaProducer, error)
-	newConsumer func(cfg exec.KafkaConfig, group, topic, start string) (kafkaConsumer, error)
-	scan        func(rows *sql.Rows, dest ...any) error
-	columns     func(rows *sql.Rows) ([]string, error)
+	openDB       func(cfg exec.MySQLConfig, dsn string) (sqlPool, error)
+	openPostgres func(cfg exec.PostgresConfig, dsn string) (sqlPool, error)
+	newProducer  func(cfg exec.KafkaConfig) (kafkaProducer, error)
+	newConsumer  func(cfg exec.KafkaConfig, group, topic, start string) (kafkaConsumer, error)
+	scan         func(rows *sql.Rows, dest ...any) error
+	columns      func(rows *sql.Rows) ([]string, error)
 }
 
 var defaultDeps = deps{
-	openDB:      openMySQLPool,
-	newProducer: newKafkaProducer,
-	newConsumer: newKafkaConsumer,
-	scan:        func(rows *sql.Rows, dest ...any) error { return rows.Scan(dest...) },
-	columns:     func(rows *sql.Rows) ([]string, error) { return rows.Columns() },
+	openDB:       openMySQLPool,
+	openPostgres: openPostgresPool,
+	newProducer:  newKafkaProducer,
+	newConsumer:  newKafkaConsumer,
+	scan:         func(rows *sql.Rows, dest ...any) error { return rows.Scan(dest...) },
+	columns:      func(rows *sql.Rows) ([]string, error) { return rows.Columns() },
 }

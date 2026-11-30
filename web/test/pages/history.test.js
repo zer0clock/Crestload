@@ -26,6 +26,7 @@ function edgeRows() {
 let clock;
 let api;
 let cleanup;
+let lastCtx;
 
 function boot(routes) {
   clock = installClock();
@@ -34,8 +35,8 @@ function boot(routes) {
     [/\/api\/v1\/runs\?/, RUNS],
     [/\/api\/v1\/runs\/r1$/, {}],
   ]);
-  const ctx = makeCtx({ path: '/history' });
-  cleanup = renderPage(historyPage, document.getElementById('app-main'), ctx.ctx);
+  lastCtx = makeCtx({ path: '/history' });
+  cleanup = renderPage(historyPage, document.getElementById('app-main'), lastCtx.ctx);
   return clock.flush();
 }
 
@@ -306,4 +307,48 @@ test('history delete stops updating after page teardown', async () => {
   cleanup = null;
   releaseDelete(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
   await clock.flush();
+});
+test('history compare selection marks two runs and navigates', async () => {
+  const items = [];
+  for (let index = 0; index < 4; index += 1) {
+    items.push(Object.assign({}, RUNS.items[0], { run_id: 'r' + index, name: 'run ' + index }));
+  }
+  items.push(Object.assign({}, RUNS.items[0], { run_id: null, name: null }));
+  await boot([[/\/api\/v1\/runs\?/, { items, total: items.length }]]);
+  const button = document.getElementById('btn-compare-runs');
+  const count = document.getElementById('history-selection-count');
+  assert.equal(button.disabled, true);
+  const boxes = Array.from(document.querySelectorAll('[data-compare-run]'));
+  const toggle = (box, checked) => {
+    box.checked = checked;
+    box.dispatchEvent(new Event('change'));
+  };
+  toggle(boxes[0], true);
+  assert.equal(count.textContent, '1');
+  assert.equal(button.disabled, true);
+  toggle(boxes[1], true);
+  assert.equal(count.textContent, '2');
+  assert.equal(button.disabled, false);
+  toggle(boxes[2], true);
+  assert.equal(count.textContent, '2');
+  toggle(boxes[2], true);
+  assert.equal(count.textContent, '2');
+  toggle(boxes[1], false);
+  toggle(boxes[3], false);
+  assert.equal(count.textContent, '1');
+  const emptyId = boxes[boxes.length - 1];
+  toggle(emptyId, true);
+  assert.equal(count.textContent, '1');
+  toggle(boxes[3], true);
+  assert.equal(count.textContent, '2');
+  button.click();
+  const target = lastCtx.navigations.at(-1)[0];
+  assert.match(target, /^\/compare\//);
+  toggle(boxes[3], false);
+  button.dispatchEvent(new Event('click'));
+  assert.equal(lastCtx.navigations.length, 1);
+  const statusSelect = document.getElementById('filter-status');
+  statusSelect.value = 'completed';
+  statusSelect.dispatchEvent(new Event('change'));
+  assert.ok(document.querySelector('[data-compare-run="r2"]').checked);
 });

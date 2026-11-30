@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	"gostress/internal/model"
+	gostressreport "gostress/internal/report"
 )
 
 func printSnapshot(s model.Snapshot) {
@@ -41,6 +42,7 @@ func printFinal(report model.Report) {
 	for _, note := range report.Quality.Notes {
 		fmt.Fprintln(stdout, "note:", note)
 	}
+	printThresholds(report)
 	if len(report.Errors) == 0 {
 		fmt.Fprintln(stdout, "errors: none")
 	} else {
@@ -52,6 +54,46 @@ func printFinal(report model.Report) {
 				item.Class, item.Side, item.Count, truncate(item.Message, 140))
 		}
 	}
+}
+
+// printThresholds prints the gate result table.
+func printThresholds(report model.Report) {
+	if len(report.Thresholds) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout, "thresholds:")
+	for _, result := range report.Thresholds {
+		status := "PASS"
+		if !result.Passed {
+			status = "FAIL"
+		}
+		fmt.Fprintf(stdout, "  %s %-32s actual=%.4f %s %.4f\n", status, result.Metric(), result.Actual, result.Op, result.Value)
+	}
+	if report.ThresholdAborted {
+		fmt.Fprintln(stdout, "note: run was aborted by a failing threshold")
+	}
+}
+
+// writeHTMLFile renders and writes a self-contained HTML report.
+func writeHTMLFile(path string, report model.Report) error {
+	data := gostressreport.HTML(report)
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, data, 0o644)
+}
+
+// writeJUnitFile renders and writes a JUnit gate report.
+func writeJUnitFile(path string, report model.Report) error {
+	data := gostressreport.JUnit(report)
+	if dir := filepath.Dir(path); dir != "." {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+	}
+	return os.WriteFile(path, data, 0o644)
 }
 
 func truncate(s string, n int) string {

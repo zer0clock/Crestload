@@ -43,6 +43,7 @@ export function historyPage(container, ctx) {
   let loading = false;
   let statusFilter = '';
   let search = '';
+  let selectedRunIds = [];
 
   mount(
     container,
@@ -72,6 +73,7 @@ export function historyPage(container, ctx) {
               <input type="search" id="filter-search" placeholder="运行名称 / 脚本名…" autocomplete="off">
             </div>
             <span class="muted" id="history-count"></span>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-compare-runs" disabled>${icon('compare', 14)} 对比选中 <span id="history-selection-count">0</span></button>
           </div>
         </section>
         <section class="card" id="history-table-card">
@@ -111,6 +113,31 @@ export function historyPage(container, ctx) {
         renderTable();
       });
     }
+    const compareButton = qs('#btn-compare-runs', container);
+    if (compareButton) {
+      compareButton.addEventListener('click', () => {
+        if (selectedRunIds.length !== 2) return;
+        ctx.navigate('/compare/' + encodeURIComponent(selectedRunIds[0]) + '/' + encodeURIComponent(selectedRunIds[1]));
+      });
+    }
+  }
+
+  function toggleSelected(id, checked) {
+    if (!id) return;
+    if (!checked) {
+      selectedRunIds = selectedRunIds.filter((item) => item !== id);
+    } else if (!selectedRunIds.includes(id)) {
+      selectedRunIds.push(id);
+      if (selectedRunIds.length > 2) selectedRunIds = selectedRunIds.slice(-2);
+    }
+    updateCompareState();
+  }
+
+  function updateCompareState() {
+    const button = qs('#btn-compare-runs', container);
+    const count = qs('#history-selection-count', container);
+    if (count) count.textContent = String(selectedRunIds.length);
+    if (button) button.disabled = selectedRunIds.length !== 2;
   }
 
   async function load(reset) {
@@ -183,6 +210,7 @@ export function historyPage(container, ctx) {
           <table class="data-table">
             <thead>
               <tr>
+                <th class="select-col"><span aria-hidden="true">选择</span></th>
                 <th>开始时间</th>
                 <th>运行 / 脚本</th>
                 <th>状态</th>
@@ -201,6 +229,7 @@ export function historyPage(container, ctx) {
                 const title = row.name || row.script_name || id || '未命名运行';
                 return html`
                   <tr>
+                    <td class="select-col"><input type="checkbox" class="row-check" data-compare-run="${id}" aria-label="选择 ${title}" ${selectedRunIds.includes(id) ? 'checked' : ''}></td>
                     <td class="nowrap" title="${fmtDateTime(row.started_at)}">${fmtDateTime(row.started_at)}<span class="row-sub">${fmtRelative(row.started_at)}</span></td>
                     <td class="name-cell">
                       <a class="table-link" href="#/report/${encodeURIComponent(id)}">${title}</a>
@@ -224,6 +253,10 @@ export function historyPage(container, ctx) {
           </table>
         </div>`,
     );
+    node.querySelectorAll('[data-compare-run]').forEach((checkbox) => {
+      checkbox.addEventListener('change', () => toggleSelected(checkbox.getAttribute('data-compare-run') || '', checkbox.checked));
+    });
+    updateCompareState();
     node.querySelectorAll('[data-delete-run]').forEach((button) => {
       button.addEventListener('click', () => deleteRun(button.getAttribute('data-delete-run'), button.getAttribute('data-run-name') || ''));
     });

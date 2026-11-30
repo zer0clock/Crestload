@@ -368,3 +368,116 @@ test('host window switch ignores clicks on plain text nodes', async () => {
   label.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   assert.equal(document.getElementById('host-window-label').textContent, '15 分钟');
 });
+
+test('host page renders per-core CPU tiles with a summary', async () => {
+  await boot();
+  const tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 2);
+  assert.equal(tiles[0].querySelector('.core-name').textContent, 'C0');
+  assert.equal(tiles[1].querySelector('.core-name').textContent, 'C1');
+  assert.equal(tiles[0].querySelector('.core-value').textContent, '20.0%');
+  assert.equal(tiles[1].querySelector('.core-value').textContent, '30.0%');
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-fill').style.width), 20);
+  assert.equal(Number.parseFloat(tiles[1].querySelector('.core-bar-fill').style.width), 30);
+  assert.equal(tiles[0].classList.contains('is-warn'), false);
+  assert.equal(tiles[0].classList.contains('is-danger'), false);
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-peak').style.left), 20);
+  assert.match(tiles[0].getAttribute('title'), /C0/);
+  assert.match(tiles[0].getAttribute('title'), /峰值 20\.0%/);
+  const summary = document.getElementById('host-core-summary').textContent;
+  assert.match(summary, /最忙 C1 30\.0%/);
+  assert.match(summary, /平均 25\.0%/);
+  assert.match(summary, /≥95% 0 核/);
+});
+
+test('host per-core tiles follow live snapshots, thresholds and peaks', async () => {
+  await boot();
+  const live = sources.instances[0];
+  live.emit('open');
+  live.emit('host', {
+    current: { health: 'ok', cpu: { total: 0.6, per_core: [0.96, 0.5] } },
+    point: null,
+  });
+  let tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles[0].classList.contains('is-danger'), true);
+  assert.equal(tiles[1].classList.contains('is-danger'), false);
+  assert.match(document.getElementById('host-core-summary').textContent, /≥95% 1 核/);
+
+  live.emit('host', {
+    current: { health: 'ok', cpu: { total: 0.8, per_core: [0.9, 0.2] } },
+    point: null,
+  });
+  tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles[0].classList.contains('is-warn'), true);
+  assert.equal(tiles[0].classList.contains('is-danger'), false);
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-fill').style.width), 90);
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-peak').style.left), 96);
+  assert.match(tiles[0].getAttribute('title'), /峰值 96\.0%/);
+  assert.match(document.getElementById('host-core-summary').textContent, /最忙 C0 90\.0%/);
+});
+
+test('host per-core panel shows unavailable state and recovers', async () => {
+  await boot([[/\/api\/v1\/host\?window=/, {
+    current: { health: 'ok', cpu: { total: 0.1, per_core: null } },
+    environment: {},
+    series: [],
+  }]]);
+  assert.match(document.getElementById('host-cores').textContent, /每核数据不可用/);
+  assert.equal(document.getElementById('host-core-summary').textContent, '每核数据不可用');
+
+  const live = sources.instances[0];
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [null, 0.5] } },
+    point: null,
+  });
+  let tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 2);
+  assert.equal(tiles[0].querySelector('.core-value').textContent, 'N/A');
+  assert.equal(tiles[1].querySelector('.core-value').textContent, '50.0%');
+  assert.match(document.getElementById('host-core-summary').textContent, /最忙 C1 50\.0%/);
+
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [null, null] } },
+    point: null,
+  });
+  tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 2);
+  assert.equal(document.getElementById('host-core-summary').textContent, '每核数据不可用');
+
+  document.getElementById('host-core-summary').remove();
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [0.9, 0.1] } },
+    point: null,
+  });
+  tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 2);
+  assert.match(tiles[0].getAttribute('title'), /使用率 90\.0%/);
+
+  document.getElementById('host-cores').remove();
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [0.5, 0.5] } },
+    point: null,
+  });
+  assert.equal(live.closed, false);
+});
+
+test('host per-core peaks reset when the core count changes', async () => {
+  await boot();
+  const live = sources.instances[0];
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [0.8] } },
+    point: null,
+  });
+  let tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 1);
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-peak').style.left), 80);
+
+  live.emit('host', {
+    current: { health: 'ok', cpu: { per_core: [0.1, 0.2] } },
+    point: null,
+  });
+  tiles = document.querySelectorAll('#host-cores .core-tile');
+  assert.equal(tiles.length, 2);
+  assert.equal(Number.parseFloat(tiles[0].querySelector('.core-bar-peak').style.left), 10);
+  assert.equal(Number.parseFloat(tiles[1].querySelector('.core-bar-peak').style.left), 20);
+});

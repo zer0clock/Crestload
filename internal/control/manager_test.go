@@ -80,10 +80,12 @@ type fakeRuntime struct{}
 func (fakeRuntime) Info() model.ScriptInfo {
 	return model.ScriptInfo{ID: "scr_test", Name: "test", Type: model.ScriptTypeYAML, Hash: "sha256:x"}
 }
-func (fakeRuntime) Summary() model.ValidationSummary { return model.ValidationSummary{Flows: 1} }
-func (fakeRuntime) Content() string                  { return "version: 1" }
-func (fakeRuntime) BaseURL() string                  { return "http://127.0.0.1:1" }
-func (fakeRuntime) RequiresBaseURL() bool            { return true }
+func (fakeRuntime) Summary() model.ValidationSummary            { return model.ValidationSummary{Flows: 1} }
+func (fakeRuntime) Content() string                             { return "version: 1" }
+func (fakeRuntime) BaseURL() string                             { return "http://127.0.0.1:1" }
+func (fakeRuntime) RequiresBaseURL() bool                       { return true }
+func (fakeRuntime) Thresholds() []model.Threshold               { return nil }
+func (x fakeRuntime) RenderSummary() (map[string]string, error) { return nil, nil }
 func (fakeRuntime) NewFactory(model.RunConfig, string) (engine.Factory, error) {
 	return fakeFactory{}, nil
 }

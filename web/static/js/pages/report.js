@@ -13,7 +13,6 @@ import {
 } from '../chart-data.js';
 import { ChartGroup, GaugeChart, LineChart } from '../chart.js';
 import {
-  escapeHTML,
   html,
   mount,
   qs,
@@ -36,6 +35,7 @@ import {
   fmtUptime,
 } from '../format.js';
 import { icon } from '../icons.js';
+import { renderAdvancedTables, renderInsightCards } from '../report-insights.js';
 import { isTerminalStatus } from '../live.js';
 import {
   renderDefinitionList,
@@ -119,6 +119,7 @@ export function reportPage(container, ctx) {
 
           <div id="report-banners"></div>
           <div class="kpi-grid" id="report-kpis">${kpiMarkup(data)}</div>
+          ${renderInsightCards(data)}
 
           <section class="card">
             <div class="section-title"><h2>业务汇总</h2><span class="section-hint">静态图表 · 时间轴为运行时长</span></div>
@@ -175,6 +176,8 @@ export function reportPage(container, ctx) {
             </div>
             <div id="report-tab-panel" role="tabpanel"></div>
           </section>
+
+          ${renderAdvancedTables(data)}
 
           <section class="card">
             <header class="card-head"><div><h2>运行配置</h2><span class="card-head-hint">POST /api/v1/runs 的 RunConfig</span></div></header>
@@ -280,7 +283,7 @@ export function reportPage(container, ctx) {
       const disk = (system && system.data_disk) || {};
       gaugeMeta.innerHTML = String(
         html`
-          <div class="gauge-meta-row"><span>挂载点</span><b title="${escapeHTML(fmtText(disk.mount, ''))}">${fmtMount(disk.mount)}</b></div>
+          <div class="gauge-meta-row"><span>挂载点</span><b title="${fmtText(disk.mount, '')}">${fmtMount(disk.mount)}</b></div>
           <div class="gauge-meta-row"><span>已用</span><b>${fmtMB(disk.used_mb)}</b></div>
           <div class="gauge-meta-row"><span>剩余</span><b>${fmtMB(disk.free_mb)}</b></div>`,
       );
@@ -317,7 +320,7 @@ export function reportPage(container, ctx) {
         <div class="banner banner-danger">
           <div class="banner-body">
             <strong>压测机资源受限，结果可能低估目标容量</strong>
-            <span>${Array.isArray(quality.notes) ? quality.notes.map((note) => escapeHTML(note)).join('；') : ''}</span>
+            <span>${Array.isArray(quality.notes) ? quality.notes.join('；') : ''}</span>
           </div>
         </div>`);
     }
@@ -380,6 +383,7 @@ export function reportPage(container, ctx) {
       { label: '运行名称', value: fmtText(config.name, '—') },
       { label: '脚本', value: fmtText((report.script && report.script.name) || config.script_id) },
       { label: 'base_url', value: fmtText(config.base_url, '脚本默认'), mono: true },
+      { label: 'ws_base_url', value: fmtText(config.ws_base_url, '未设置'), mono: true },
       { label: '并发用户', value: fmtInt(config.users) },
       { label: '启动速率', value: fmtNum(config.spawn_rate, 1) + ' VU/s' },
       { label: '持续时间', value: fmtInt(config.duration_seconds) + ' s' },

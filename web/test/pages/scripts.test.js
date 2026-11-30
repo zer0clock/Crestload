@@ -90,6 +90,39 @@ test('scripts page creates a new draft for the new route', async () => {
   assert.deepEqual(navigations[navigations.length - 1], ['/scripts/new', { replace: true }]);
 });
 
+test('script editor renders raw source and name without double escaping', async () => {
+  const content = '\nversion: 2\nname: "quoted"\n# <tag> & stuff\n';
+  const name = 'a "quoted" <name> & more';
+  await boot([
+    [/\/api\/v1\/scripts\?limit=200/, { items: [Object.assign({}, SCRIPT_SUMMARY, { name })], total: 1 }],
+    [/\/api\/v1\/scripts\/s1$/, Object.assign({}, SCRIPT_DETAIL, { name, content })],
+  ], { id: 's1' });
+  assert.equal(document.getElementById('editor-input').value, content);
+  assert.equal(document.getElementById('editor-name').value, name);
+
+  api.addRoute(/\/api\/v1\/scripts\/validate$/, {
+    valid: false,
+    type: 'yaml',
+    errors: [{ line: 2, column: 1, message: '<bad> "msg"' }],
+    warnings: ['warn <w> & more'],
+    summary: {},
+  });
+  click(document.getElementById('btn-validate'));
+  await clock.flush();
+  const validationText = document.getElementById('editor-validation').textContent;
+  assert.match(validationText, /<bad> "msg"/);
+  assert.match(validationText, /warn <w> & more/);
+  assert.equal(validationText.includes('&lt;'), false);
+  assert.equal(validationText.includes('&quot;'), false);
+
+  click(document.getElementById('btn-save'));
+  await clock.flush();
+  const put = api.calls.find((call) => call.method === 'PUT');
+  assert.ok(put);
+  assert.equal(JSON.parse(put.body).content, content);
+  assert.equal(document.getElementById('editor-input').value, content);
+});
+
 test('scripts page search filters the list', async () => {
   await boot([[/\/api\/v1\/scripts\?limit=200/, {
     items: [

@@ -4,7 +4,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"strings"
 
@@ -25,6 +24,10 @@ func realMain(ctx context.Context, args []string) int {
 		return cmdValidate(args[1:])
 	case "selftest":
 		return exitOnErr(cmdSelftest(args[1:]))
+	case "compare":
+		return cmdCompare(args[1:])
+	case "import":
+		return cmdImport(args[1:])
 	case "version", "--version", "-v":
 		fmt.Fprintln(stdout, version.String())
 		return 0
@@ -36,30 +39,6 @@ func realMain(ctx context.Context, args []string) int {
 		printUsage(stderr)
 		return 2
 	}
-}
-
-func exitOnErr(err error) int {
-	if err != nil {
-		fmt.Fprintln(stderr, "error:", err)
-		return 1
-	}
-	return 0
-}
-
-func printUsage(w io.Writer) {
-	fmt.Fprint(w, `gostress - Go HTTP load generator
-
-Usage:
-  gostress serve     [flags]   start the web UI and API
-  gostress run       [flags]   run a scenario headless
-  gostress validate  [flags]   validate a scenario/script file
-  gostress selftest  [flags]   measure this machine's generator capacity
-  gostress version
-
-Common:
-  Data is stored under --data-dir (default ./data).
-  The web UI listens on 127.0.0.1:8089 by default and has no authentication.
-`)
 }
 
 func logger(level string) *slog.Logger {

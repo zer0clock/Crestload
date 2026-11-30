@@ -138,18 +138,44 @@ func (m *Monitor) Sample(now time.Time) model.GeneratorSnapshot {
 		elapsed = now.Sub(m.lastAt).Seconds()
 	}
 
+	// Process CPU is read from the OS counter, which advances every clock tick.
+	// The runtime's /cpu/classes counters only move when a GC cycle completes,
+	// so a 1Hz reading derived from them alternates between 0 and the whole GC
+	// window and can never escalate the CPU dimension.
+	cpuCores := 0.0
 	cpuFraction := 0.0
-	gcFraction := 0.0
+	gcFraction := m.snapshot.GCCPU
+	createdPerSec := 0.0
+	mutexWaitMS := 0.0
 	if m.havePrev && elapsed > 0 {
-		busyDelta := (reading.cpuTotalSeconds - m.prev.cpuTotalSeconds) - (reading.cpuIdleSeconds - m.prev.cpuIdleSeconds)
-		if busyDelta < 0 {
-			busyDelta = 0
+		if reading.cpuOK && m.prev.cpuOK {
+			delta := reading.cpuSeconds - m.prev.cpuSeconds
+			if delta < 0 {
+				delta = 0
+			}
+			cpuCores = delta / elapsed
+			cpuFraction = clamp01(cpuCores / float64(m.cpus))
+		} else {
+			// Platforms without a process CPU source keep the legacy estimate.
+			busyDelta := (reading.cpuTotalSeconds - m.prev.cpuTotalSeconds) - (reading.cpuIdleSeconds - m.prev.cpuIdleSeconds)
+			if busyDelta < 0 {
+				busyDelta = 0
+			}
+			cpuFraction = clamp01(busyDelta / elapsed / float64(m.cpus))
+			cpuCores = cpuFraction * float64(m.cpus)
 		}
-		cpuFraction = clamp01(busyDelta / elapsed / float64(m.cpus))
 
+		// The GC classes are still useful, but only across a GC window: hold
+		// the last ratio when no GC completed in this interval.
 		totalDelta := reading.cpuTotalSeconds - m.prev.cpuTotalSeconds
 		if totalDelta > 0 {
 			gcFraction = clamp01((reading.gcCPUSeconds - m.prev.gcCPUSeconds) / totalDelta)
+		}
+		if delta := reading.created - m.prev.created; delta > 0 {
+			createdPerSec = float64(delta) / elapsed
+		}
+		if delta := reading.mutexWaitSeconds - m.prev.mutexWaitSeconds; delta > 0 {
+			mutexWaitMS = delta * 1000 / elapsed
 		}
 	}
 
@@ -167,14 +193,18 @@ func (m *Monitor) Sample(now time.Time) model.GeneratorSnapshot {
 	m.updateStateLocked(now, cpuFraction, gcFraction, schedP99)
 
 	snapshot := model.GeneratorSnapshot{
-		State:      healthStateOf(m.state),
-		CPU:        cpuFraction,
-		GCCPU:      gcFraction,
-		SchedP99MS: schedP99,
-		Goroutines: reading.goroutines,
-		HeapMB:     float64(reading.heapBytes) / (1024 * 1024),
-		RSSMB:      rss,
-		Events:     m.copyEventsLocked(),
+		State:             healthStateOf(m.state),
+		CPU:               cpuFraction,
+		CPUCores:          cpuCores,
+		GCCPU:             gcFraction,
+		SchedP99MS:        schedP99,
+		Goroutines:        reading.goroutines,
+		GoroutinesCreated: createdPerSec,
+		Runnable:          reading.runnable,
+		MutexWaitMS:       mutexWaitMS,
+		HeapMB:            float64(reading.heapBytes) / (1024 * 1024),
+		RSSMB:             rss,
+		Events:            m.copyEventsLocked(),
 	}
 	m.snapshot = snapshot
 	m.prev = reading

@@ -24,6 +24,8 @@
 
 ## 非目标
 
-- 不做开放环恒定 QPS、CSV 参数化、gRPC、鉴权（v1.1 之后）。
+- 当前版本不做 CSV 参数化、gRPC、鉴权；已排入 M5/M6+/M8 路线
+  （见 docs/exec-plans/completed/2026-11-26-professional-capabilities.md）。
+- 阈值门禁（M1）与负载模型（M2：stage/开环/退坡）已支持。
 - 多协议只支持 HTTP/WebSocket/MySQL/ClickHouse/Kafka；不做 mTLS/Kerberos/自定义 CA。
 - 不承诺跨平台 UI 像素级一致；以 Chromium 系为主。

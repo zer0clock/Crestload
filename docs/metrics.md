@@ -156,7 +156,7 @@ TPS 公式与 QPS 完全相同，只是数据源为事务。
 
 1. `data_dir` 可写性（MkdirAll + 临时文件写入/删除）；
 2. `platform.Detect()` 的连接预算（文件句柄、动态端口）；
-3. `base_url` 主机 DNS（3 秒超时；IP 字面量跳过解析）；
+3. `base_url`、`ws_base_url` 主机 DNS（各 3 秒超时；IP 字面量跳过解析）；
 4. 平台资源信息（level=info）。
 
 `Environment()` 返回 hostname、os/arch、CPUs、Go 版本、`internal/version` 的 gostress 版本、
@@ -265,3 +265,160 @@ hostmon 内部阈值（当前不可配置）：
 - 延迟为客户端观测的完整操作墙钟时间：MySQL 包含查询与读取（capture 时扫描行到 max_rows）、
   ClickHouse 包含 HTTP 往返与响应读取、Kafka consume 为一次轮询等待、WebSocket 包含拨号（reuse
   时仅收发）。
+
+## 11. 负载模型调度指标（v1.3）
+
+开模型（`constant-arrival-rate`/`ramping-arrival-rate`）额外统计生成端调度能力，
+与目标侧 QPS/TPS 严格分开：
+
+| 字段 | 含义 | 口径 |
+|---|---|---|
+| `scheduled_iterations` | 调度器计划发出的迭代数 | 每个 10ms tick 按 rate×dt 累积取整；只表示“计划” |
+| `dropped_iterations` | 因 VU 池与队列已满而未开始的迭代 | 每 drop 一次计数 +1；不进 QPS/TPS 分子 |
+| `iteration_lag` | 实际开始时间 − 计划开始时间 | P99/max/count，HDR 直方图（1µs–120s）；开模型独有 |
+
+- `dropped_iterations` 比例 >1% 时，报告 `quality.notes` 追加“arrival-rate scheduler
+  dropped iterations”，提示生成端未跟上计划；阈值可用 `dropped_iterations` 全局指标做门禁。
+- 闭模型（VU）没有 scheduled/dropped；退坡通过停止 VU 实现，指标口径不变。
+- `iteration_lag` 是 coordinated omission 的可见化信号：lag 持续上升说明生成端饱和，
+  不能把该段延迟当作目标容量结论。详见 [负载模型](load-model.md)。
+
+## 12. 诊断与有效性（v1.4）
+
+### 12.1 状态码分布
+
+HTTP 响应按 100–599 逐码计数（`RecordStatus`），报告 `status_codes[{code,count}]`。
+传输失败（无响应）不进入分布，仍按错误 class 统计。ClickHouse 走 HTTP 接口同样计入；
+MySQL/WebSocket/Kafka 没有 HTTP 状态码，只出现在错误表。
+
+### 12.2 延迟四段分解
+
+启用 httptrace（默认开启，`http.disable_timing` 或 `--no-http-trace` 关闭）时，按请求记录：
+
+| 段 | 定义 |
+|---|---|
+| dns | DNS 查询耗时（仅新建连接且真正走 DNS 时非 0） |
+| connect | TCP 建连耗时 |
+| tls | TLS 握手耗时（仅 https） |
+| ttfb | 请求开始到收到首字节 |
+| transfer | 总耗时 − ttfb（读响应体） |
+
+报告 `latency.breakdown` 给出各段 p95/avg/count。0 值表示该段未发生（连接复用/明文），
+不计入平均。分解用于回答“慢在网络、握手、服务端还是传输”。
+
+### 12.3 结果有效性（validity）
+
+运行结束时 control 计算 `validity{ok,reasons[]}`，`ok=false` 表示该次结果不应作为容量结论：
+
+- 生成端 health critical（latch）；
+- 开模型 dropped 比例 >1%；
+- 运行被 abort/interrupted；
+- 样本不足（<5s 或 <100 请求）；
+- preflight critical。
+
+旧字段 `quality.generator_limited` 保留，含义不变。
+
+### 12.4 稳态窗口（warm-up）
+
+`warmup_seconds` 指定预热时间。报告 `steady` 段给出预热后 1s 序列的聚合：
+平均 QPS/TPS、每桶 P95 的平均、目标端/生成端错误总数。
+注意：`steady.p95_request_ms` 是**每秒 P95 的平均**，用于趋势判断；精确分位数仍以
+全量 HDR 的 `latency.request` 为准。
+
+## 13. 分组与自定义指标（v1.5）
+
+### 13.1 group 维度
+
+请求/接口/事务可以声明 `group`：
+
+~~~yaml
+# v1
+- request: {path: /login, group: auth}
+- transaction: {name: checkout, group: buy, steps: [...]}
+# v2
+- name: health
+  protocol: http
+  group: api
+  http: {path: /healthz}
+- name: browse
+  group: tx
+  steps: [...]
+~~~
+
+同一个 group 内聚合 QPS/TPS/P95/失败率，报告 `groups[]`：
+
+~~~json
+{"name":"checkout","requests":1200,"qps":40.2,"p95_ms":85.1,"failure_rate":0.01,
+ "transactions":300,"tps":10.0}
+~~~
+
+- group 通过 context 传递：事务内请求继承事务 group，请求级 group 覆盖；
+- 上限 100 个 group，超出折叠进 `other`（计数不丢）；
+- group 不改变 QPS/TPS 主口径，只是额外切片。
+
+### 13.2 自定义指标（Starlark）
+
+```python
+orders = metric.counter("orders")      # 累加
+depth = metric.gauge("queue_depth")    # 取最后值
+latency = metric.trend("checkout_ms")  # 观测值，报告 p50/p95
+
+def task():
+    orders.add(1)
+    depth.add(8)
+    latency.add(42.5)
+add_task("task", task)
+```
+
+- 三个方法统一为 `add(value)`；counter 记录总和，gauge 记录最后值，trend 记录分布。
+- 只能在 VU 执行阶段调用（注册阶段报错）；名称 `[A-Za-z_][A-Za-z0-9_.-]{0,63}`。
+- 上限 100 个指标名，超出折叠进 `other`；NaN/Inf 忽略。
+- 报告 `custom_metrics[]`：`count/sum/last/min/max`，trend 额外 `p50/p95`。
+- 与主指标分开：自定义指标不进入 QPS/TPS/阈值（阈值可用 `custom` scope 留待后续）。
+
+
+## 15. 生成端瓶颈诊断字段（v1.2）
+
+这一组字段回答的是「压测机自己是不是瓶颈、瓶颈是哪类资源」，与目标侧指标无关。
+
+| 字段 | 位置 | 含义 |
+|---|---|---|
+| `cpu` | generator / series | 进程 CPU 占整机比例（0..1，16 核机器上 0.99 ≈ 15.8 核） |
+| `cpu_cores` | generator / series / system.process | 进程 CPU 的绝对核数（不截断）；与 `cpu` 同源 |
+| `goroutines_created` | generator / series | goroutine 创建率（个/秒）。每条新连接产生 2 个 goroutine，是连接 churn 的代理 |
+| `runnable` | generator | 当前可运行 goroutine 数（调度队列深度） |
+| `mutex_wait_ms` | generator / series | 每秒因锁等待损失的毫秒数；>1000 表示超过一个核被锁竞争吃掉 |
+| `local_socket_errors` | series | 每秒本地 socket 资源失败次数（EADDRNOTAVAIL / EMFILE 等） |
+| `shed_iterations` | series | 每秒被生成端退避延迟的迭代次数 |
+| `generator_reasons` | quality | 机器可读原因码，当前有 `ephemeral_port_exhaustion` |
+
+口径说明：
+
+- **CPU 不再来自 `/cpu/classes/*`**。Go 只在 GC 结束时累计这些计数，1Hz 采样会得到 0 与 1 交替，
+  且 `escalationSamples=3` 使 CPU 永远无法触发 critical。现在用 OS 进程计数器（Linux `getrusage`、
+  Windows `GetProcessTimes`），`/cpu/classes/*` 只保留给 `gc_cpu`，且仅在确有 GC 批次时刷新。
+- `local_socket` 单独计数：它说明**压测机**缺资源，而不是目标拒绝服务。出现时
+  `quality.generator_reasons` 与 `validity.reasons` 会同时标记本次容量结论不可用。
+- 旧报告没有这些字段，读取端必须按「缺省为 0 / 无原因」处理。
+
+## 14. 目标侧指标（Prometheus，v1.7）
+
+运行配置 `target_metrics` 在压测期间按间隔抓取目标环境 Prometheus 指标，随报告持久化：
+
+```yaml
+target_metrics:
+  url: http://prometheus:9090
+  interval_seconds: 5          # 0 表示使用默认 5s
+  timeout_ms: 3000
+  headers: {Authorization: "Bearer t"}
+  queries:
+    - {name: target_cpu, query: "avg(rate(node_cpu_seconds_total[1m]))"}
+    - {name: queue_depth, query: "sum(kafka_consumergroup_lag)"}
+```
+
+CLI：`--prometheus-url URL --prometheus-metrics name=expr,name2=expr2 [--prometheus-interval 5s]`。
+
+- 每条 query 用 Prometheus HTTP API `/api/v1/query`，返回 vector 时对多序列求和；
+- 采样点写入报告 `target_metrics.samples[]`（时间 + 各指标值），汇总为 `summary[]`（min/mean/max/last/samples）；
+- 抓取失败不中断压测：记录 `errors` 次数与 `last_error`，保留已有样本；上限 600 点；
+- 与生成端指标并列展示在 HTML 报告「目标侧指标」表，可用于区分“压不上去”是生成端还是目标端瓶颈。

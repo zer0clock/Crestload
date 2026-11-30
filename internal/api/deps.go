@@ -20,6 +20,8 @@ type RunManager interface {
 	Snapshot(runID string, seriesLimit int) (model.Snapshot, error)
 	List(limit, offset int) ([]model.RunSummary, int, error)
 	Subscribe(runID string) (<-chan model.Event, func(), error)
+	// Artifacts returns summary-hook files stored for a run.
+	Artifacts(runID string) (map[string][]byte, error)
 }
 
 // ScriptStore is the scenario persistence surface the HTTP API depends on.

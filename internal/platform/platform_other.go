@@ -9,3 +9,6 @@ func Detect() Limits {
 
 // RSSMB returns 0 when RSS is unavailable.
 func RSSMB() float64 { return 0 }
+
+// CPUSeconds returns false when process CPU time is unavailable.
+func CPUSeconds() (float64, bool) { return 0, false }

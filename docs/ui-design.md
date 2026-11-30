@@ -49,11 +49,11 @@
 
 | 路由 | 内容 |
 |---|---|
-| #/ | 概览：新建压测（脚本/base_url/users/spawn/duration/高级 HTTP/variables/seed）；压测机实时迷你图（CPU/内存）与数值卡；最近运行列表 |
-| #/scenario | 场景：列表/新建/导入；构建器含事务、接口、连接、场景设置、校验与 JSON 预览 |
+| #/ | 概览：新建压测（脚本/base_url/ws_base_url/users/spawn/duration/高级 HTTP/variables/seed）；压测机实时迷你图（CPU/内存）与数值卡；最近运行列表 |
+| #/scenario | 场景：列表/新建/导入；构建器含事务、接口、连接、场景设置、校验与 JSON 预览；接口组件可拖拽入事务，步骤可拖拽排序 |
 | #/scripts | 脚本：左侧列表 + 右侧编辑器（行号、上传、校验错误行号、示例、删除、保存、导出） |
 | #/runs/{id} | 运行看板：KPI 条（QPS/TPS/失败率/P95/VU）；业务图（吞吐、延迟、错误、VU）；压测机资源图（CPU、内存、磁盘 IO、网络 IO）+ 磁盘 gauge；明细 tabs（请求/事务/错误/健康） |
-| #/host | 压测机：hostname/OS/CPU 型号/核心/内存/uptime/健康；CPU/内存/数据盘 gauge；CPU/内存/磁盘吞吐/IOPS/网络/进程 heap/goroutine 折线图；磁盘与网卡表；1m/5m/15m |
+| #/host | 压测机：hostname/OS/CPU 型号/核心/内存/uptime/健康；CPU/内存/数据盘 gauge；每核 CPU 面板（使用率/峰值/饱和核心）；CPU/内存/磁盘吞吐/IOPS/网络/进程 heap/goroutine 折线图；磁盘与网卡表；1m/5m/15m |
 | #/history | 历史：摘要、筛选、状态/质量、报告入口、导出/删除 |
 | #/report/{id} | 报告：业务汇总/图表 + 压测机系统曲线/汇总；旧报告无 system 显示提示 |
 

@@ -41,7 +41,9 @@ func (h *covHost) BeginTransaction(context.Context, string) error { return nil }
 func (h *covHost) EndTransaction(context.Context, model.Outcome)  {}
 func (h *covHost) RecordAutoTransaction(context.Context, string, time.Time, model.Outcome) {
 }
-func (h *covHost) TransactionsStarted() int                         { return 0 }
+func (h *covHost) TransactionsStarted() int                      { return 0 }
+func (h *covHost) RecordCustom(name, kind string, value float64) {}
+
 func (h *covHost) RecordScriptError(context.Context, string, error) {}
 func (h *covHost) Logf(context.Context, string, ...any)             {}
 

@@ -85,7 +85,11 @@ type NetIOStats struct {
 
 // ProcessStats describes the gostress process itself.
 type ProcessStats struct {
-	CPUPercent  float64 `json:"cpu_percent"`
+	CPUPercent float64 `json:"cpu_percent"`
+	// CPUCores is the same rate in absolute cores. CPUPercent is clamped to
+	// 0..1 of the whole machine, which cannot distinguish a saturated machine
+	// from a process that used all of it; CPUCores keeps the magnitude.
+	CPUCores    float64 `json:"cpu_cores,omitempty"`
 	RSSMB       float64 `json:"rss_mb"`
 	HeapMB      float64 `json:"heap_mb"`
 	Goroutines  int64   `json:"goroutines"`

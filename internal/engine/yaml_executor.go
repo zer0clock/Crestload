@@ -57,6 +57,9 @@ func (x *yamlExecutor) Start(context.Context) error {
 }
 
 func (x *yamlExecutor) Iterate(ctx context.Context) error {
+	if err := x.loadDatasetVars(ctx); err != nil {
+		return err
+	}
 	flow := x.pickFlow()
 	started := time.Now()
 	txBefore := x.host.TransactionsStarted()
@@ -71,6 +74,28 @@ func (x *yamlExecutor) Iterate(ctx context.Context) error {
 		return err
 	}
 	return err
+}
+
+// loadDatasetVars advances every data set once per iteration and exposes the
+// row as {{data.<set>.<column>}} variables.
+func (x *yamlExecutor) loadDatasetVars(ctx context.Context) error {
+	pools := x.factory.datasets
+	if len(pools) == 0 {
+		return nil
+	}
+	vars := x.host.Vars()
+	for _, pool := range pools {
+		row, err := pool.Next(x.host.VUID())
+		if err != nil {
+			x.host.RecordScriptError(ctx, "dataset", err)
+			return err
+		}
+		prefix := "data." + pool.Name() + "."
+		for column, value := range row {
+			vars[prefix+column] = value
+		}
+	}
+	return nil
 }
 
 // Stop is a no-op: a YAML executor owns no resources; the engine closes the
@@ -112,11 +137,11 @@ func (x *yamlExecutor) runSteps(ctx context.Context, steps []scenario.Step, cont
 func (x *yamlExecutor) execStep(ctx context.Context, st scenario.Step) (model.Outcome, error) {
 	switch step := st.(type) {
 	case *scenario.RequestStep:
-		return x.execRequest(ctx, step)
+		return x.execRequest(exec.WithGroup(ctx, step.Group), step)
 	case *scenario.TransactionStep:
-		return x.execTransaction(ctx, step)
+		return x.execTransaction(exec.WithGroup(ctx, step.Group), step)
 	case *scenario.ProtocolStep:
-		return x.execProtocol(ctx, step)
+		return x.execProtocol(exec.WithGroup(ctx, step.Group), step)
 	case *scenario.SleepStep:
 		if err := x.sleep(ctx, step.Min, step.Max); err != nil {
 			return model.OutcomeSuccess, err
@@ -169,9 +194,13 @@ func (x *yamlExecutor) execRequest(ctx context.Context, step *scenario.RequestSt
 			return step.Check(resp, x.host.Vars())
 		}
 	}
+	baseURL := x.host.BaseURL()
+	if baseURL == "" {
+		baseURL = x.factory.baseURL
+	}
 	resp := x.host.Do(ctx, &exec.HTTPRequest{
 		Method:         step.Method,
-		URL:            resolveURL(x.factory.baseURL, rawURL),
+		URL:            resolveURL(baseURL, rawURL),
 		Name:           step.Name,
 		Headers:        headers,
 		Body:           body,

@@ -46,6 +46,7 @@ func realMain(args []string, out, errOut io.Writer) int {
 type options struct {
 	listen   string
 	bodySize int
+	delay    time.Duration
 }
 
 func buildOptions(args []string, errOut io.Writer) (options, error) {
@@ -53,6 +54,7 @@ func buildOptions(args []string, errOut io.Writer) (options, error) {
 	fs.SetOutput(errOut)
 	listen := fs.String("listen", "127.0.0.1:8080", "listen address")
 	bodySize := fs.Int("body-size", 512, "response body size for /health")
+	delayMS := fs.Int("delay-ms", 0, "delay every response by this many milliseconds (reproduces client timeouts)")
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
@@ -60,7 +62,11 @@ func buildOptions(args []string, errOut io.Writer) (options, error) {
 	if size < 0 {
 		size = 0
 	}
-	return options{listen: *listen, bodySize: size}, nil
+	delay := *delayMS
+	if delay < 0 {
+		delay = 0
+	}
+	return options{listen: *listen, bodySize: size, delay: time.Duration(delay) * time.Millisecond}, nil
 }
 
 // serve listens and serves until ctx is canceled or the server fails.
@@ -71,7 +77,7 @@ func serve(ctx context.Context, opts options, out io.Writer) error {
 	}
 	defer ln.Close()
 	server := &http.Server{
-		Handler:           newMux(opts.bodySize),
+		Handler:           withDelay(newMux(opts.bodySize), opts.delay),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       120 * time.Second,
 	}
@@ -94,6 +100,22 @@ func serveResult(err error) error {
 		return nil
 	}
 	return err
+}
+
+// withDelay sleeps before serving each request. Pointing a load test at a
+// delayed target makes every request exceed the client timeout, which is how
+// the generator's connection churn and port exhaustion are reproduced.
+func withDelay(next http.Handler, delay time.Duration) http.Handler {
+	if delay <= 0 {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-time.After(delay):
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // newMux builds the example endpoints. bodySize is the /health response size.

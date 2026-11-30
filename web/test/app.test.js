@@ -61,7 +61,7 @@ test('main boots the shell, loads info and renders the home page', async () => {
   await boot();
   assert.equal(window.__gostress.ready, true);
   assert.ok(window.__gostress.router);
-  assert.equal(window.__gostress.router.routes.length, 11);
+  assert.equal(window.__gostress.router.routes.length, 10);
   assert.equal(document.getElementById('crumb-current').textContent, '概览');
   assert.equal(document.title, '概览 · gostress Mission Control');
   assert.equal(document.getElementById('app-version').textContent, 'v1.2.3');
@@ -109,6 +109,29 @@ test('router navigation updates crumbs, nav state and page content', async () =>
   assert.equal(document.querySelector('#side-nav a[data-nav="history"]').getAttribute('aria-current'), 'page');
   assert.match(document.getElementById('app-main').textContent, /历史/);
   assert.equal(document.getElementById('conn-status').className, 'conn-status conn-ok');
+});
+
+test('new routes render the create UIs instead of the empty pickers', async () => {
+  await boot();
+  const router = window.__gostress.router;
+
+  router.navigate('/scripts/new');
+  await clock.flush();
+  assert.deepEqual(router.current.params, { id: 'new' });
+  assert.equal(window.location.hash, '#/scripts/new');
+  assert.ok(document.getElementById('editor-input'));
+  assert.match(document.getElementById('editor-panel').textContent, /保存/);
+  assert.equal(document.getElementById('editor-name').value, '');
+
+  router.navigate('/scenario/new');
+  await clock.flush();
+  assert.deepEqual(router.current.params, { id: 'new' });
+  assert.ok(document.querySelector('[data-action="add-transaction"]'));
+  assert.match(document.getElementById('app-main').textContent, /新增事务/);
+
+  router.navigate('/scripts/s1');
+  await clock.flush();
+  assert.match(document.getElementById('editor-input').value, /version: 1/);
 });
 
 test('long run ids are shortened in the breadcrumb', async () => {
@@ -346,7 +369,7 @@ test('boot tolerates a minimal shell and missing optional payloads', async () =>
   await clock.flush();
   assert.equal(window.__gostress.ready, true);
   assert.equal(window.__gostress.version, '2.0.0');
-  assert.equal(window.__gostress.router.routes.length, 11);
+  assert.equal(window.__gostress.router.routes.length, 10);
 });
 
 test('about failures leave the version badge untouched', async () => {

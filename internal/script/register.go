@@ -40,12 +40,15 @@ func (st *threadState) rand() *rand.Rand {
 
 // registration collects the declarative output of the registration phase.
 type registration struct {
-	tasks   []registeredTask
-	names   map[string]struct{}
-	vuStart starlark.Callable
-	vuStop  starlark.Callable
-	prints  []string
-	rng     *rand.Rand
+	tasks    []registeredTask
+	names    map[string]struct{}
+	vuStart  starlark.Callable
+	vuStop   starlark.Callable
+	setup    starlark.Callable
+	teardown starlark.Callable
+	summary  starlark.Callable
+	prints   []string
+	rng      *rand.Rand
 }
 
 const maxRegistrationPrints = 20
@@ -65,9 +68,12 @@ func (r *registration) print(_ *starlark.Thread, msg string) {
 }
 
 var (
-	addTaskBuiltin    = starlark.NewBuiltin("add_task", registerTask)
-	addVUStartBuiltin = starlark.NewBuiltin("add_vu_start", registerVUStart)
-	addVUStopBuiltin  = starlark.NewBuiltin("add_vu_stop", registerVUStop)
+	addTaskBuiltin     = starlark.NewBuiltin("add_task", registerTask)
+	addVUStartBuiltin  = starlark.NewBuiltin("add_vu_start", registerVUStart)
+	addVUStopBuiltin   = starlark.NewBuiltin("add_vu_stop", registerVUStop)
+	addSetupBuiltin    = starlark.NewBuiltin("add_setup", registerSetup)
+	addTeardownBuiltin = starlark.NewBuiltin("add_teardown", registerTeardown)
+	addSummaryBuiltin  = starlark.NewBuiltin("add_summary", registerSummary)
 )
 
 // predeclaredDict builds the builtin environment for a compilation. The values
@@ -77,9 +83,13 @@ func predeclaredDict() starlark.StringDict {
 		"add_task":     addTaskBuiltin,
 		"add_vu_start": addVUStartBuiltin,
 		"add_vu_stop":  addVUStopBuiltin,
+		"add_setup":    addSetupBuiltin,
+		"add_teardown": addTeardownBuiltin,
+		"add_summary":  addSummaryBuiltin,
 		"transaction":  transactionBuiltin,
 		"http":         httpNamespaceValue,
 		"util":         utilNamespaceValue,
+		"metric":       metricNamespaceValue,
 	}
 }
 
@@ -206,4 +216,37 @@ func execHostOf(thread *starlark.Thread, name string) (*VU, error) {
 		return nil, fmt.Errorf("%s: not allowed during registration phase (top-level); move this call into a task function", name)
 	}
 	return st.vu, nil
+}
+
+func registerHook(thread *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple, slot func(*registration) *starlark.Callable) (starlark.Value, error) {
+	reg, err := registrationOf(thread, fn.Name())
+	if err != nil {
+		return nil, err
+	}
+	var callable starlark.Value
+	if err := starlark.UnpackPositionalArgs(fn.Name(), args, kwargs, 1, &callable); err != nil {
+		return nil, err
+	}
+	hook, ok := callable.(starlark.Callable)
+	if !ok {
+		return nil, fmt.Errorf("%s: fn must be a function, got %s", fn.Name(), callable.Type())
+	}
+	target := slot(reg)
+	if *target != nil {
+		return nil, fmt.Errorf("%s: hook is already registered", fn.Name())
+	}
+	*target = hook
+	return starlark.None, nil
+}
+
+func registerSetup(thread *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	return registerHook(thread, fn, args, kwargs, func(r *registration) *starlark.Callable { return &r.setup })
+}
+
+func registerTeardown(thread *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	return registerHook(thread, fn, args, kwargs, func(r *registration) *starlark.Callable { return &r.teardown })
+}
+
+func registerSummary(thread *starlark.Thread, fn *starlark.Builtin, args starlark.Tuple, kwargs []starlark.Tuple) (starlark.Value, error) {
+	return registerHook(thread, fn, args, kwargs, func(r *registration) *starlark.Callable { return &r.summary })
 }

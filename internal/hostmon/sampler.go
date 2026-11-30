@@ -236,8 +236,11 @@ func (s *Sampler) updateProcessLocked(raw rawProcess, ok bool, elapsed float64, 
 			delta = 0
 		}
 		// Normalize to the whole machine (0..1) like SystemCPU.Total so the
-		// two numbers are directly comparable.
-		stats.CPUPercent = clamp01(delta / elapsed / float64(s.numCPU))
+		// two numbers are directly comparable, and keep the absolute core count
+		// so clamping cannot hide a saturated generator.
+		cores := delta / elapsed
+		stats.CPUCores = cores
+		stats.CPUPercent = clamp01(cores / float64(s.numCPU))
 	}
 
 	if haveBaseline && raw.IOOK && s.havePrevProcessIO && elapsed > 0 {

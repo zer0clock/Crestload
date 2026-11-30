@@ -91,7 +91,7 @@ func TestCmdSelftestJSON(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatalf("decode report: %v (%q)", err, out.String())
 	}
-	if report.SchemaVersion != 1 || report.Status != model.RunStatusCompleted || report.RunID != "selftest" {
+	if report.SchemaVersion != model.ReportSchemaVersion || report.Status != model.RunStatusCompleted || report.RunID != "selftest" {
 		t.Fatalf("report = schema %d status %q run %q", report.SchemaVersion, report.Status, report.RunID)
 	}
 }

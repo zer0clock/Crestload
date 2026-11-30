@@ -32,16 +32,29 @@
 ## 质量与运维
 
 - [质量评分](QUALITY_SCORE.md)
+- [四工具对比 HTML 报告（2026-11-30）](reports/2026-11-30-load-generator-comparison.html) — 单文件、图片 base64 内嵌，含连接数对照实验
+- [四工具压测机瓶颈拐点分析（2026-11-30）](reports/2026-11-30-bottleneck-knee-analysis.md) — 13 档细粒度扫描 gostress/k6/Locust/JMeter：各自在哪个并发撞上 CPU/内存瓶颈、5000 并发“CPU 爆满”的真实原因（含功率墙与 JMeter 10000 不可用的证据）
+- [k6 / Locust / gostress / JMeter 同场景对比（2026-11-30）](reports/2026-11-30-k6-locust-gostress-benchmark.md) — 100–10000 并发压同一 YAML：压测机 CPU/内存/吞吐/延迟；gostress 资源效率最高，Locust 约 4 万 QPS 触顶，JMeter 内存最贵
+- [生成端瓶颈根因分析（2026-11-30）](reports/2026-11-30-generator-limited-analysis.md) — 10000 VU 时压测机为何先受限：端口耗尽 churn 模型、CPU 口径缺陷、可复现方法
+- [5000 并发压测机受限分析（2026-11-30）](reports/2026-11-30-5000vu-collapse-analysis.md) — 归档日志时间线、端口耗尽自伤的 pprof 证据（98% CPU 在内核 connect）、修复与 E1–E5 实测
+- [全量测试报告（2026-11-27）](reports/2026-11-27-full-test-report.md) — 独立验证：门禁/覆盖率/E2E/浏览器 UI 结果、缺陷清单与优化建议
 - [可靠性](RELIABILITY.md)
 - [安全](SECURITY.md)
 - [强制检查规则](enforcement/index.md)
 - [验收记录](acceptance.md)
 - [性能基线](benchmarks.md)
 - [运维手册](operations.md)
+- [Docker 部署](docker.md) — 容器镜像、compose、数据卷、网络与指标口径
 
 ## 技术参考
 
 - [API](api.md)
+- [阈值与 CI 门禁](thresholds.md)
+- [负载模型](load-model.md)
+- [报告、对比与容量](reporting.md)
+- [可观测性输出](observability.md)
+- [数据参数化](datasets.md)
+- [导入与调试](importing.md)
 - [指标口径](metrics.md)
 - [YAML 场景（含 v2 多协议）](scenarios.md)
 - [多协议连接与接口语义](protocols.md)

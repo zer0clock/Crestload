@@ -11,6 +11,23 @@ import (
 	"gostress/internal/model"
 )
 
+// groupKey carries the metric group of the current step/transaction.
+type groupKey struct{}
+
+// WithGroup tags a context with a metric group name.
+func WithGroup(ctx context.Context, group string) context.Context {
+	if group == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, groupKey{}, group)
+}
+
+// Group returns the metric group carried by ctx, or "".
+func Group(ctx context.Context) string {
+	group, _ := ctx.Value(groupKey{}).(string)
+	return group
+}
+
 // HTTPRequest is a fully rendered request ready to execute.
 type HTTPRequest struct {
 	Method         string
@@ -65,4 +82,6 @@ type Host interface {
 	RecordScriptError(ctx context.Context, class string, err error)
 	// Logf writes a rate-limited line to the run log.
 	Logf(ctx context.Context, format string, args ...any)
+	// RecordCustom records one user-defined metric sample (counter/gauge/trend).
+	RecordCustom(name, kind string, value float64)
 }

@@ -28,7 +28,12 @@
       "internal/model",
       "internal/exec",
       "internal/platform",
-      "internal/version"
+      "internal/version",
+      "internal/report",
+      "internal/threshold",
+      "internal/dataset",
+      "internal/importer",
+      "internal/targetmetrics"
     ],
     "execution": [
       "internal/scenario",
@@ -66,7 +71,8 @@
     "gostress/internal/version": [],
     "gostress/internal/scenario": [
       "gostress/internal/exec",
-      "gostress/internal/model"
+      "gostress/internal/model",
+      "gostress/internal/dataset"
     ],
     "gostress/internal/script": [
       "gostress/internal/exec",
@@ -77,7 +83,8 @@
       "gostress/internal/model",
       "gostress/internal/scenario",
       "gostress/internal/version",
-      "gostress/internal/proto"
+      "gostress/internal/proto",
+      "gostress/internal/dataset"
     ],
     "gostress/internal/runtime": [
       "gostress/internal/engine",
@@ -85,7 +92,8 @@
       "gostress/internal/model",
       "gostress/internal/scenario",
       "gostress/internal/script",
-      "gostress/internal/store"
+      "gostress/internal/store",
+      "gostress/internal/dataset"
     ],
     "gostress/internal/metrics": [
       "gostress/internal/model"
@@ -106,14 +114,17 @@
       "gostress/internal/engine",
       "gostress/internal/model",
       "gostress/internal/store",
-      "gostress/internal/version"
+      "gostress/internal/version",
+      "gostress/internal/report",
+      "gostress/internal/targetmetrics"
     ],
     "gostress/internal/api": [
       "gostress/internal/control",
       "gostress/internal/model",
       "gostress/internal/store",
       "gostress/internal/version",
-      "gostress/web"
+      "gostress/web",
+      "gostress/internal/report"
     ],
     "gostress/web": [],
     "gostress/cmd/gostress": [
@@ -122,6 +133,17 @@
     "gostress/examples/mockapi": [],
     "gostress/internal/proto": [
       "gostress/internal/exec",
+      "gostress/internal/model"
+    ],
+    "gostress/internal/report": [
+      "gostress/internal/model"
+    ],
+    "gostress/internal/threshold": [
+      "gostress/internal/model"
+    ],
+    "gostress/internal/dataset": [],
+    "gostress/internal/importer": [],
+    "gostress/internal/targetmetrics": [
       "gostress/internal/model"
     ]
   },
@@ -140,11 +162,9 @@
     "grandfathered": {
       "cmd/gostress/main.go": 70,
       "internal/api/api_test.go": 302,
-      "internal/control/manager.go": 570,
       "internal/health/health_test.go": 332,
       "internal/hostmon/hostmon_test.go": 635,
       "internal/metrics/collector_test.go": 500,
-      "internal/metrics/collector.go": 780,
       "internal/script/runtime_test.go": 391
     }
   },

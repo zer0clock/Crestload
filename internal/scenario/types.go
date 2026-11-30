@@ -23,6 +23,11 @@ type Scenario struct {
 	// Connections are unresolved v2 connection definitions; runtime resolves
 	// them with the process environment before a run starts.
 	Connections []*ConnectionDef
+	// Thresholds are the scenario-level gate assertions, merged with run-level
+	// thresholds by the control manager.
+	Thresholds []model.Threshold
+	// Datasets are the CSV data-set declarations loaded by the runtime.
+	Datasets []DatasetDef
 	// RequiresBaseURL is true when at least one operation needs a base URL.
 	RequiresBaseURL bool
 	Summary         model.ValidationSummary
@@ -59,6 +64,7 @@ type Step interface {
 // RequestStep is one HTTP request with assertions and extractions.
 type RequestStep struct {
 	Name            string
+	Group           string
 	Method          string
 	URL             *Template
 	Headers         map[string]*Template
@@ -76,6 +82,7 @@ func (s *RequestStep) step() { _ = s }
 // TransactionStep is an explicit business transaction boundary.
 type TransactionStep struct {
 	Name            string
+	Group           string
 	ContinueOnError bool
 	Steps           []Step
 	Line            int
@@ -169,6 +176,7 @@ func NameOrDerived(name, method, rawPath string) string {
 // set, matching Kind. It is immutable and safe to execute concurrently.
 type ProtocolStep struct {
 	Name            string
+	Group           string
 	Kind            exec.ProtocolKind
 	Connection      string
 	Timeout         time.Duration
@@ -180,6 +188,10 @@ type ProtocolStep struct {
 	WebSocket       *WebSocketStep
 	SQL             *SQLStep
 	Kafka           *KafkaStep
+	GRPC            *GRPCStep
+	Redis           *RedisStep
+	MQTT            *MQTTStep
+	RocketMQ        *RocketMQStep
 }
 
 func (s *ProtocolStep) step() { _ = s }
@@ -200,6 +212,37 @@ type SQLStep struct {
 	Query   *Template
 	Args    []*Template
 	MaxRows int
+}
+
+// GRPCStep is one unary gRPC call with a protojson request body.
+type GRPCStep struct {
+	Method   string
+	Body     *Template
+	Metadata map[string]*Template
+}
+
+// RedisStep is one Redis command.
+type RedisStep struct {
+	Command string
+	Args    []*Template
+}
+
+// MQTTStep is one MQTT publish or subscribe operation.
+type MQTTStep struct {
+	Action  string
+	Topic   *Template
+	Payload *Template
+	QoS     int
+	Retain  bool
+}
+
+// RocketMQStep is one RocketMQ produce or consume operation.
+type RocketMQStep struct {
+	Action string
+	Topic  *Template
+	Tag    *Template
+	Key    *Template
+	Body   *Template
 }
 
 // KafkaStep is a Kafka produce or consume operation.
@@ -223,6 +266,11 @@ type ConnectionDef struct {
 	MySQL      *MySQLConnectionDef
 	ClickHouse *ClickHouseConnectionDef
 	Kafka      *KafkaConnectionDef
+	GRPC       *GRPCConnectionDef
+	Postgres   *PostgresConnectionDef
+	Redis      *RedisConnectionDef
+	MQTT       *MQTTConnectionDef
+	RocketMQ   *RocketMQConnectionDef
 }
 
 // MySQLConnectionDef is an unresolved MySQL connection.
@@ -249,6 +297,66 @@ type ClickHouseConnectionDef struct {
 	Headers       map[string]*Template
 	Params        map[string]*Template
 	TLSSkipVerify bool
+}
+
+// GRPCConnectionDef is an unresolved gRPC connection.
+type GRPCConnectionDef struct {
+	Target        *Template
+	Authority     *Template
+	TLS           bool
+	TLSSkipVerify bool
+	ProtoFiles    []string
+	ProtoImports  []string
+	Reflection    bool
+	DialTimeout   time.Duration
+}
+
+// PostgresConnectionDef is an unresolved PostgreSQL connection.
+type PostgresConnectionDef struct {
+	Host            *Template
+	Port            int
+	User            *Template
+	Password        *Template
+	Database        *Template
+	SSLMode         string
+	Params          map[string]*Template
+	MaxOpen         int
+	MaxIdle         int
+	ConnMaxLifetime time.Duration
+	DialTimeout     time.Duration
+}
+
+// RedisConnectionDef is an unresolved Redis connection.
+type RedisConnectionDef struct {
+	Addr          *Template
+	Username      *Template
+	Password      *Template
+	DB            int
+	TLS           bool
+	TLSSkipVerify bool
+	DialTimeout   time.Duration
+}
+
+// MQTTConnectionDef is an unresolved MQTT connection.
+type MQTTConnectionDef struct {
+	Addr          *Template
+	Username      *Template
+	Password      *Template
+	TLS           bool
+	TLSSkipVerify bool
+	KeepAlive     time.Duration
+	DialTimeout   time.Duration
+}
+
+// RocketMQConnectionDef is an unresolved RocketMQ connection.
+type RocketMQConnectionDef struct {
+	NameServer   []*Template
+	Group        *Template
+	AccessKey    *Template
+	SecretKey    *Template
+	Namespace    *Template
+	SendTimeout  time.Duration
+	ConsumeWhere string
 }
 
 // KafkaConnectionDef is an unresolved Kafka connection.

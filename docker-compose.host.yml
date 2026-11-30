@@ -1,0 +1,14 @@
+# gostress host 网络覆盖：高并发压测推荐形态。
+#
+#   docker compose -f docker-compose.yml -f docker-compose.host.yml up -d --build
+#
+# 为什么需要它：bridge 网络下每条连接都要经过 NAT 与 conntrack，
+# 千级以上并发时既增加 CPU 开销，也更容易触发端口/连接跟踪表耗尽。
+# 使用 host 网络后容器直接使用宿主机 8089 端口，压测流量不再经过 docker-proxy。
+#
+# 注意：host 网络下基础文件里的 ports 映射会被 Docker 忽略（保留即可，便于回滚）。
+name: gostress
+
+services:
+  gostress:
+    network_mode: host

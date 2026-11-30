@@ -103,7 +103,10 @@ func TestHTTPClientRedirectPolicy(t *testing.T) {
 	noFollow := model.DefaultRunConfig()
 	noFollow.HTTP.FollowRedirects = false
 	noFollow.Normalize()
-	stubborn := newHTTPClient(noFollow)
+	stubborn, err := newHTTPClient(noFollow)
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
 	if err := stubborn.CheckRedirect(probe, nil); !errors.Is(err, http.ErrUseLastResponse) {
 		t.Fatalf("disabled redirect policy error = %v, want ErrUseLastResponse", err)
 	}
@@ -122,7 +125,10 @@ func TestHTTPClientRedirectPolicy(t *testing.T) {
 	follow := model.DefaultRunConfig()
 	follow.HTTP.FollowRedirects = true
 	follow.Normalize()
-	follower := newHTTPClient(follow)
+	follower, err := newHTTPClient(follow)
+	if err != nil {
+		t.Fatalf("client: %v", err)
+	}
 	if err := follower.CheckRedirect(probe, nil); err != nil {
 		t.Fatalf("first redirect rejected: %v", err)
 	}

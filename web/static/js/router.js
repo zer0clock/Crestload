@@ -87,6 +87,7 @@ export class Router {
   navigate(path, options = {}) {
     const target = '#' + (String(path).startsWith('/') ? String(path) : '/' + String(path));
     if (options.replace) {
+      if (window.location.hash === target) return;
       history.replaceState(null, '', target);
       this.handle();
       return;

@@ -1,0 +1,91 @@
+version: 2
+name: loadtarget-http-ws
+description: HTTP 与 WebSocket 混合压测，靶机为本仓库的 loadtarget。
+
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 5000
+  headers:
+    Content-Type: application/json
+
+endpoints:
+  - name: http-ping
+    protocol: http
+    group: http
+    http:
+      method: GET
+      path: /ping
+      expect:
+        status: [200]
+        body_contains: pong
+
+  - name: http-json
+    protocol: http
+    group: http
+    http:
+      method: GET
+      path: /json
+      expect:
+        status: [200]
+        body_contains: load-target
+
+  - name: http-echo
+    protocol: http
+    group: http
+    http:
+      method: POST
+      path: /api/echo
+      body: '{"hello":"world"}'
+      expect:
+        status: [200]
+        body_contains: ok
+
+  - name: ws-echo
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_URL|ws://127.0.0.1:8080/ws}}"
+      send_type: text
+      send: "hello-loadtarget"
+      expect:
+        body_contains: hello-loadtarget
+      reuse: true
+      timeout_ms: 5000
+
+  - name: ws-fixed
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_FIXED_URL|ws://127.0.0.1:8080/ws?mode=fixed}}"
+      send_type: text
+      send: "ignored"
+      expect:
+        body_contains: ok
+      reuse: true
+      timeout_ms: 5000
+
+transactions:
+  - name: http-read
+    group: http
+    weight: 3
+    wait_ms: {min_ms: 10, max_ms: 30}
+    steps:
+      - endpoint: http-ping
+      - endpoint: http-json
+
+  - name: http-write
+    group: http
+    weight: 1
+    wait_ms: {min_ms: 10, max_ms: 30}
+    steps:
+      - endpoint: http-echo
+
+  - name: ws-echo
+    weight: 3
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-echo
+
+  - name: ws-fixed
+    weight: 1
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-fixed

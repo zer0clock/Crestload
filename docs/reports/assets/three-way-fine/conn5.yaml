@@ -1,0 +1,111 @@
+version: 2
+name: conn-5
+description: 每个 VU 固定 5 条 TCP 连接（1 HTTP keep-alive + 4 WebSocket）
+
+defaults:
+  base_url: "{{env.BASE_URL|http://127.0.0.1:8080}}"
+  timeout_ms: 5000
+  headers:
+    Content-Type: application/json
+
+endpoints:
+  - name: http-ping
+    protocol: http
+    group: http
+    http:
+      method: GET
+      path: /ping
+      expect: {status: [200], body_contains: pong}
+
+  - name: http-json
+    protocol: http
+    group: http
+    http:
+      method: GET
+      path: /json
+      expect: {status: [200], body_contains: load-target}
+
+  - name: http-echo
+    protocol: http
+    group: http
+    http:
+      method: POST
+      path: /api/echo
+      body: '{"hello":"world"}'
+      expect: {status: [200], body_contains: ok}
+  - name: ws-0
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_URL|ws://127.0.0.1:8080/ws}}?ch=0"
+      send_type: text
+      send: "hello-loadtarget"
+      expect:
+        body_contains: hello-loadtarget
+      reuse: true
+      timeout_ms: 5000
+  - name: ws-1
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_URL|ws://127.0.0.1:8080/ws}}?ch=1"
+      send_type: text
+      send: "hello-loadtarget"
+      expect:
+        body_contains: hello-loadtarget
+      reuse: true
+      timeout_ms: 5000
+  - name: ws-2
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_URL|ws://127.0.0.1:8080/ws}}?ch=2"
+      send_type: text
+      send: "hello-loadtarget"
+      expect:
+        body_contains: hello-loadtarget
+      reuse: true
+      timeout_ms: 5000
+  - name: ws-3
+    protocol: websocket
+    websocket:
+      url: "{{env.WS_URL|ws://127.0.0.1:8080/ws}}?ch=3"
+      send_type: text
+      send: "hello-loadtarget"
+      expect:
+        body_contains: hello-loadtarget
+      reuse: true
+      timeout_ms: 5000
+
+transactions:
+  - name: http-read
+    group: http
+    weight: 3
+    wait_ms: {min_ms: 10, max_ms: 30}
+    steps:
+      - endpoint: http-ping
+      - endpoint: http-json
+
+  - name: http-write
+    group: http
+    weight: 1
+    wait_ms: {min_ms: 10, max_ms: 30}
+    steps:
+      - endpoint: http-echo
+  - name: ws-echo-0
+    weight: 1
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-0
+  - name: ws-echo-1
+    weight: 1
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-1
+  - name: ws-echo-2
+    weight: 1
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-2
+  - name: ws-echo-3
+    weight: 1
+    wait_ms: {min_ms: 5, max_ms: 20}
+    steps:
+      - endpoint: ws-3

@@ -22,6 +22,8 @@ func cmdServe(ctx context.Context, args []string) error {
 	dataDir := fs.String("data-dir", "./data", "data directory")
 	allowRemote := fs.Bool("allow-remote", false, "allow binding to a non-loopback interface (no auth)")
 	level := fs.String("log-level", "info", "debug|info|warn|error")
+	pprofAddr := fs.String("pprof", "", "pprof listen address (loopback only, e.g. 127.0.0.1:6060)")
+	pprofContention := fs.Bool("pprof-contention", false, "also sample mutex/block contention (costs per-request CPU; requires --pprof)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -29,6 +31,12 @@ func cmdServe(ctx context.Context, args []string) error {
 		return err
 	}
 	log := logger(*level)
+	profiler, err := startPprofWithContention(*pprofAddr, *pprofContention)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = profiler.Close() }()
+	logPprofStatus(log, profiler, *pprofAddr)
 	st, err := storeNew(*dataDir)
 	if err != nil {
 		return err

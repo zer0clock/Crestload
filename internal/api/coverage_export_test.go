@@ -3,6 +3,7 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -34,6 +35,15 @@ func exportFixture() model.Report {
 			Class: "http", Side: "target", Message: "boom", Count: 1, Sample: "sample",
 			FirstSeen: started, LastSeen: started.Add(time.Second),
 		}},
+		Thresholds: []model.ThresholdResult{{
+			Threshold: model.Threshold{Stat: "qps", Op: "gte", Value: 10},
+			Actual:    2.5, Passed: false, Reason: "qps 2.5 >= 10",
+		}},
+		StatusCodes: []model.StatusCodeStat{{Code: 200, Count: 1}, {Code: 500, Count: 1}},
+		Latency: model.LatencySnapshot{
+			Request:   model.Quantiles{P50MS: 1},
+			Breakdown: &model.TimingBreakdown{TTFB: model.TimingPhase{P95MS: 3, AvgMS: 2, Count: 2}},
+		},
 	}}
 }
 
@@ -123,7 +133,7 @@ func TestHandleExportSuccess(t *testing.T) {
 	for _, file := range zr.File {
 		names[file.Name] = true
 	}
-	for _, want := range []string{"report.json", "requests.csv", "transactions.csv", "series.csv", "errors.csv"} {
+	for _, want := range []string{"report.json", "report.html", "requests.csv", "transactions.csv", "series.csv", "errors.csv", "thresholds.csv", "report.junit.xml", "status_codes.csv", "timing.csv"} {
 		if !names[want] {
 			t.Fatalf("export missing %s: %v", want, names)
 		}
@@ -133,6 +143,9 @@ func TestHandleExportSuccess(t *testing.T) {
 	}
 	if csv := zipEntry(t, zr, "errors.csv"); !strings.Contains(csv, "boom") || !strings.Contains(csv, "sample") {
 		t.Fatalf("errors.csv = %q", csv)
+	}
+	if csv := zipEntry(t, zr, "thresholds.csv"); !strings.Contains(csv, "qps") || !strings.Contains(csv, "false") {
+		t.Fatalf("thresholds.csv = %q", csv)
 	}
 	if report := zipEntry(t, zr, "report.json"); !strings.Contains(report, `"schema_version": 1`) {
 		t.Fatalf("report.json = %q", report)
@@ -194,7 +207,7 @@ func (w *recordingWriter) Write(p []byte) (int, error) {
 func (w *recordingWriter) Flush() {}
 
 func TestHandleExportSectionWriteFailures(t *testing.T) {
-	s := exportServer(t, exportBigFixture(), nil)
+	s := testServer(t, Options{Manager: &fakeManager{report: exportBigFixture(), artifacts: map[string][]byte{"summary.md": []byte("hello")}}})
 	rec := &recordingWriter{}
 	s.handleExport(rec, exportRequest("run_1"))
 	full := rec.body.Bytes()
@@ -234,5 +247,25 @@ func TestWriteZipHelperErrors(t *testing.T) {
 	rowFail := newFailWriter(0)
 	if err := writeZipCSV(zip.NewWriter(rowFail), "x", []string{"a", "b"}, [][]string{{string(incompressible(200000)), "v"}}); err == nil {
 		t.Fatal("writeZipCSV must report a row write error")
+	}
+}
+
+func TestHandleExportArtifacts(t *testing.T) {
+	mgr := &fakeManager{report: exportFixture(), artifacts: map[string][]byte{"summary.md": []byte("hello")}}
+	s := testServer(t, Options{Manager: mgr})
+	rec := httptest.NewRecorder()
+	s.handleExport(rec, exportRequest("run_1"))
+	zr, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatalf("zip: %v", err)
+	}
+	if entry := zipEntry(t, zr, "artifacts/summary.md"); entry != "hello" {
+		t.Fatalf("artifact entry = %q", entry)
+	}
+	failing := &fakeManager{report: exportFixture(), artifactsErr: errors.New("boom")}
+	rec = httptest.NewRecorder()
+	testServer(t, Options{Manager: failing}).handleExport(rec, exportRequest("run_1"))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("artifact error status = %d", rec.Code)
 	}
 }

@@ -3,11 +3,9 @@ package engine
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"sort"
 	"strings"
@@ -25,29 +23,12 @@ type httpClient struct {
 	*http.Client
 }
 
-func newHTTPClient(cfg model.RunConfig) *httpClient {
-	dialer := &net.Dialer{
-		Timeout:   cfg.ConnectTimeout(),
-		KeepAlive: 30 * time.Second,
+func newHTTPClient(cfg model.RunConfig) (*httpClient, error) {
+	transport, _, err := newTransport(cfg)
+	if err != nil {
+		return nil, err
 	}
-	tr := &http.Transport{
-		Proxy:                  nil,
-		DialContext:            dialer.DialContext,
-		MaxIdleConns:           cfg.HTTP.MaxConnsPerHost * 2,
-		MaxIdleConnsPerHost:    cfg.HTTP.MaxConnsPerHost,
-		MaxConnsPerHost:        cfg.HTTP.MaxConnsPerHost,
-		IdleConnTimeout:        90 * time.Second,
-		TLSHandshakeTimeout:    5 * time.Second,
-		ExpectContinueTimeout:  1 * time.Second,
-		DisableCompression:     true,
-		ForceAttemptHTTP2:      cfg.HTTP.HTTP2,
-		MaxResponseHeaderBytes: 256 << 10,
-		TLSClientConfig: &tls.Config{
-			MinVersion:         tls.VersionTLS12,
-			InsecureSkipVerify: cfg.HTTP.TLSInsecureSkipVerify,
-		},
-	}
-	client := &http.Client{Transport: tr}
+	client := &http.Client{Transport: transport}
 	if !cfg.HTTP.FollowRedirects {
 		client.CheckRedirect = func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
@@ -60,7 +41,7 @@ func newHTTPClient(cfg model.RunConfig) *httpClient {
 			return nil
 		}
 	}
-	return &httpClient{Client: client}
+	return &httpClient{Client: client}, nil
 }
 
 func (c *httpClient) closeIdle() {
@@ -71,12 +52,14 @@ func (c *httpClient) closeIdle() {
 
 type activeTx struct {
 	name  string
+	group string
 	start time.Time
 }
 
 type vuHost struct {
 	eng      *Engine
 	vuID     int
+	baseURL  string
 	iter     int64
 	vars     map[string]string
 	cookies  map[string]map[string]string
@@ -92,6 +75,7 @@ func newVUHost(eng *Engine, vuID int) *vuHost {
 	}
 	h := &vuHost{
 		eng: eng, vuID: vuID, vars: vars,
+		baseURL: baseURLForVU(eng.cfg.RunConfig, vuID),
 		cookies: map[string]map[string]string{},
 	}
 	if eng.protocols != nil {
@@ -111,7 +95,7 @@ func (h *vuHost) closeProtocols() {
 func (h *vuHost) VUID() int               { return h.vuID }
 func (h *vuHost) Iteration() int64        { return h.iter }
 func (h *vuHost) Vars() map[string]string { return h.vars }
-func (h *vuHost) BaseURL() string         { return h.eng.cfg.BaseURL }
+func (h *vuHost) BaseURL() string         { return h.baseURL }
 
 func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPResponse {
 	res := &exec.HTTPResponse{}
@@ -145,13 +129,23 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 		httpReq.Header.Set("User-Agent", "gostress/"+version.Version)
 	}
 	h.applyCookies(httpReq)
+	if override := h.eng.cfg.RunConfig.HTTP.HostHeader; override != "" {
+		httpReq.Host = override
+	}
 
 	start := time.Now()
+	var trace *requestTiming
+	if !h.eng.cfg.RunConfig.HTTP.DisableTiming {
+		trace = &requestTiming{start: start}
+		httpReq = httpReq.WithContext(trace.attach(httpReq.Context()))
+		defer func() { h.recordTiming(trace, time.Since(start)) }()
+	}
 	resp, err := h.eng.client.Do(httpReq)
 	if resp != nil {
 		res.Status = resp.StatusCode
 		res.Header = resp.Header
 		h.saveCookies(resp)
+		h.recordStatus(resp.StatusCode)
 	}
 	if err != nil {
 		res.Elapsed = time.Since(start)
@@ -190,6 +184,8 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 		res.ErrorClass = class
 		res.Outcome = outcome
 		h.recordRequest(name, outcome, res.Elapsed, bytesIn, res.BytesOut, class)
+		h.recordGroupRequest(ctx, name, outcome, res.Elapsed)
+		h.pushRawRequest(name, outcome, res.Elapsed, bytesIn, res.BytesOut, res.Status)
 		h.recordError(class, outcome, readErr.Error(), "")
 		return res
 	}
@@ -210,6 +206,8 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 	res.Outcome = outcome
 	res.ErrorClass = class
 	h.recordRequest(name, outcome, res.Elapsed, bytesIn, res.BytesOut, class)
+	h.recordGroupRequest(ctx, name, outcome, res.Elapsed)
+	h.pushRawRequest(name, outcome, res.Elapsed, bytesIn, res.BytesOut, res.Status)
 	if outcome != model.OutcomeSuccess {
 		msg := fmt.Sprintf("%s: status %d", name, res.Status)
 		sample := exec.TruncateString(string(bodyBytes), 512)
@@ -221,11 +219,11 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 	return res
 }
 
-func (h *vuHost) BeginTransaction(_ context.Context, name string) error {
+func (h *vuHost) BeginTransaction(ctx context.Context, name string) error {
 	if h.tx != nil {
 		return fmt.Errorf("nested transactions are not supported (open %q)", h.tx.name)
 	}
-	h.tx = &activeTx{name: name, start: time.Now()}
+	h.tx = &activeTx{name: name, group: exec.Group(ctx), start: time.Now()}
 	h.txCount++
 	return nil
 }
@@ -236,14 +234,19 @@ func (h *vuHost) EndTransaction(_ context.Context, outcome model.Outcome) {
 	}
 	elapsed := time.Since(h.tx.start)
 	h.eng.cfg.Recorder.RecordTransaction(h.tx.name, outcome, elapsed)
+	h.pushRawTransaction(h.tx.name, outcome, elapsed)
+	h.recordGroupTransaction(h.tx.group, h.tx.name, outcome, elapsed)
 	h.tx = nil
 }
 
-func (h *vuHost) RecordAutoTransaction(_ context.Context, name string, started time.Time, outcome model.Outcome) {
+func (h *vuHost) RecordAutoTransaction(ctx context.Context, name string, started time.Time, outcome model.Outcome) {
 	if h.tx != nil {
 		return
 	}
-	h.eng.cfg.Recorder.RecordTransaction(name, outcome, time.Since(started))
+	elapsed := time.Since(started)
+	h.eng.cfg.Recorder.RecordTransaction(name, outcome, elapsed)
+	h.pushRawTransaction(name, outcome, elapsed)
+	h.recordGroupTransaction(exec.Group(ctx), name, outcome, elapsed)
 }
 
 func (h *vuHost) TransactionsStarted() int { return h.txCount }
@@ -256,11 +259,36 @@ func (h *vuHost) RecordScriptError(_ context.Context, class string, err error) {
 	h.eng.scriptLogf(h, fmt.Sprintf("%s: %v", class, err))
 }
 
+// RecordCustom forwards one user-defined metric sample to the collector.
+func (h *vuHost) RecordCustom(name, kind string, value float64) {
+	if recorder, ok := h.eng.cfg.Recorder.(CustomRecorder); ok {
+		recorder.RecordCustom(name, kind, value)
+	}
+}
+
 func (h *vuHost) Logf(_ context.Context, format string, args ...any) {
 	h.eng.scriptLogf(h, fmt.Sprintf(format, args...))
 }
 
+func (h *vuHost) recordStatus(code int) {
+	if recorder, ok := h.eng.cfg.Recorder.(StatusRecorder); ok {
+		recorder.RecordStatus(code)
+	}
+}
+
+func (h *vuHost) recordTiming(trace *requestTiming, total time.Duration) {
+	recorder, ok := h.eng.cfg.Recorder.(TimingRecorder)
+	if !ok {
+		return
+	}
+	dns, connect, tlsPhase, ttfb, transfer := trace.phases(total)
+	recorder.RecordTiming(dns, connect, tlsPhase, ttfb, transfer)
+}
+
 func (h *vuHost) recordRequest(name string, outcome model.Outcome, elapsed time.Duration, bytesIn, bytesOut int64, class string) {
+	// Every completed request (HTTP or protocol) funnels through here, so this
+	// is the one place that keeps the generator backoff gate up to date.
+	h.eng.shed.record(outcome, class)
 	h.eng.cfg.Recorder.RecordRequest(name, outcome, elapsed, bytesIn, bytesOut, class)
 }
 
@@ -376,4 +404,76 @@ func (h *vuHost) saveCookies(resp *http.Response) {
 		}
 		jar[cookie.Name] = cookie.Value
 	}
+}
+
+// recordGroupRequest attributes one request to the context's metric group.
+func (h *vuHost) recordGroupRequest(ctx context.Context, name string, outcome model.Outcome, elapsed time.Duration) {
+	group := exec.Group(ctx)
+	if group == "" {
+		return
+	}
+	if recorder, ok := h.eng.cfg.Recorder.(GroupRecorder); ok {
+		recorder.RecordRequestGroup(group, name, outcome, elapsed)
+	}
+}
+
+// recordGroupTransaction attributes one transaction to its metric group.
+func (h *vuHost) recordGroupTransaction(group, name string, outcome model.Outcome, elapsed time.Duration) {
+	if group == "" {
+		return
+	}
+	if recorder, ok := h.eng.cfg.Recorder.(GroupRecorder); ok {
+		recorder.RecordTransactionGroup(group, name, outcome, elapsed)
+	}
+}
+
+// pushRawRequest records one request sample when raw output is enabled.
+func (h *vuHost) pushRawRequest(name string, outcome model.Outcome, elapsed time.Duration, bytesIn, bytesOut int64, status int) {
+	e := h.eng
+	if e.raw == nil || e.rawDisabled.Load() {
+		return
+	}
+	if !shouldSample(e.rawRate, h.vuID, h.iter) {
+		return
+	}
+	e.pushRaw(RawSample{
+		At: time.Now().UnixNano(), Kind: RawRequest, Name: name, Outcome: outcome,
+		Elapsed: elapsed.Microseconds(), BytesIn: bytesIn, BytesOut: bytesOut, Status: status,
+	})
+}
+
+// pushRawTransaction records one transaction sample when raw output is enabled.
+func (h *vuHost) pushRawTransaction(name string, outcome model.Outcome, elapsed time.Duration) {
+	e := h.eng
+	if e.raw == nil || e.rawDisabled.Load() {
+		return
+	}
+	e.pushRaw(RawSample{
+		At: time.Now().UnixNano(), Kind: RawTransaction, Name: name, Outcome: outcome,
+		Elapsed: elapsed.Microseconds(),
+	})
+}
+
+// baseURLForVU picks the per-VU target when multiple base_urls are configured.
+func baseURLForVU(cfg model.RunConfig, vuID int) string {
+	if len(cfg.BaseURLs) == 0 {
+		return cfg.BaseURL
+	}
+	total := 0
+	for _, target := range cfg.BaseURLs {
+		total += target.Weight
+	}
+	if total <= 0 {
+		return cfg.BaseURLs[0].URL
+	}
+	offset := vuID % total
+	index := 0
+	for i, target := range cfg.BaseURLs {
+		if offset < target.Weight {
+			index = i
+			break
+		}
+		offset -= target.Weight
+	}
+	return cfg.BaseURLs[index].URL
 }

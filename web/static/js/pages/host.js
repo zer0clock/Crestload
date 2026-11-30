@@ -4,7 +4,6 @@ import { api } from '../api.js';
 import { HOST_CHARTS, hostPointRow, hostRows, syncChartRows } from '../chart-data.js';
 import { ChartGroup, GaugeChart, LineChart } from '../chart.js';
 import {
-  escapeHTML,
   html,
   mount,
   qs,
@@ -34,6 +33,10 @@ const WINDOW_OPTIONS = [
   { seconds: 900, label: '15m' },
 ];
 
+// Per-core tile tones mirror the CPU gauge thresholds (85% / 95%).
+const CORE_WARN = 0.85;
+const CORE_DANGER = 0.95;
+
 export function hostPage(container, ctx) {
   const signal = ctx.signal;
   let destroyed = false;
@@ -44,6 +47,9 @@ export function hostPage(container, ctx) {
   let started = false;
   let lastTablesAt = 0;
   let lastHost = null;
+  // Highest usage seen per core since this page was opened. Reset when the
+  // core count changes so an old machine's peaks never leak into a new one.
+  let corePeaks = [];
 
   mount(
     container,
@@ -98,7 +104,7 @@ export function hostPage(container, ctx) {
       html`
         <div class="state-box state-error" role="alert">
           <p class="state-title">压测机监控不可用</p>
-          <p class="state-detail">${escapeHTML(error.message)}</p>
+          <p class="state-detail">${error.message}</p>
           <p class="state-detail">后端 host API 就绪后即可自动恢复；压测运行页与首页不受影响。</p>
           <button type="button" class="btn btn-ghost btn-sm" id="host-retry">重新加载</button>
         </div>`,
@@ -137,6 +143,17 @@ export function hostPage(container, ctx) {
             ${gaugeCard('内存', '整机使用率', 'mem')}
             ${gaugeCard('数据盘', '数据目录所在卷', 'disk')}
           </div>
+
+          <section class="card">
+            <header class="card-head">
+              <div>
+                <h2>CPU 核心使用率</h2>
+                <span class="card-head-hint">整机逐逻辑核使用率 · 1 秒刷新 · 峰值统计自本次打开页面</span>
+              </div>
+              <span class="core-summary" id="host-core-summary"></span>
+            </header>
+            <div class="core-grid" id="host-cores" role="list" aria-label="CPU 核心使用率"></div>
+          </section>
 
           <section class="card">
             <header class="card-head">
@@ -352,6 +369,7 @@ export function hostPage(container, ctx) {
         )}`,
       );
     }
+    renderCores(current.cpu);
     const process = current.process || {};
     const processNode = qs('#host-process', container);
     if (processNode) {
@@ -374,6 +392,68 @@ export function hostPage(container, ctx) {
     return html`<div class="process-item"><div class="process-label">${label}</div><div class="process-value">${value}</div></div>`;
   }
 
+  // renderCores draws the per-core CPU grid from the live snapshot. Values are
+  // 0..1; null marks a core whose reading is missing this sample and is shown
+  // as N/A instead of a fake 0%. Peaks persist for the lifetime of the page.
+  function renderCores(cpu) {
+    const grid = qs('#host-cores', container);
+    if (!grid) return;
+    const values = coreValues(cpu);
+    const summaryNode = qs('#host-core-summary', container);
+    if (summaryNode) summaryNode.textContent = summarizeCores(values);
+    if (values.length === 0) {
+      grid.innerHTML = String(html`<div class="empty-inline">每核数据不可用（等待首个采样或平台不支持）</div>`);
+      return;
+    }
+    updateCorePeaks(values);
+    grid.innerHTML = String(html`${values.map((value, index) => coreTile(value, index, corePeaks[index]))}`);
+  }
+
+  function coreValues(cpu) {
+    const raw = cpu && Array.isArray(cpu.per_core) ? cpu.per_core : [];
+    return raw.map((value) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : null));
+  }
+
+  function updateCorePeaks(values) {
+    if (corePeaks.length !== values.length) corePeaks = new Array(values.length).fill(0);
+    for (let i = 0; i < values.length; i += 1) {
+      const value = values[i];
+      if (value === null) continue;
+      corePeaks[i] = Math.max(corePeaks[i], value);
+    }
+  }
+
+  function summarizeCores(values) {
+    let busiest = -1;
+    let total = 0;
+    let valid = 0;
+    let saturated = 0;
+    for (let i = 0; i < values.length; i += 1) {
+      const value = values[i];
+      if (value === null) continue;
+      valid += 1;
+      total += value;
+      if (value >= CORE_DANGER) saturated += 1;
+      if (busiest < 0 || value > values[busiest]) busiest = i;
+    }
+    if (busiest < 0) return '每核数据不可用';
+    return '最忙 C' + busiest + ' ' + fmtPctShort(values[busiest]) +
+      ' · 平均 ' + fmtPctShort(total / valid) +
+      ' · ≥' + Math.round(CORE_DANGER * 100) + '% ' + saturated + ' 核';
+  }
+
+  function coreTile(value, index, peak) {
+    const label = 'C' + index;
+    const percent = fmtPctShort(value, 'N/A');
+    const tone = value === null ? '' : value >= CORE_DANGER ? ' is-danger' : value >= CORE_WARN ? ' is-warn' : '';
+    const width = value === null ? 0 : value * 100;
+    const peakLeft = Math.min(100, Math.max(0, peak * 100));
+    return html`<div class="core-tile${tone}" data-core="${index}" role="listitem" title="${label} · 使用率 ${percent} · 峰值 ${fmtPctShort(peak, 'N/A')}">
+      <div class="core-tile-head"><span class="core-name">${label}</span><span class="core-value">${percent}</span></div>
+      <div class="core-bar" aria-hidden="true"><span class="core-bar-fill" style="width: ${width.toFixed(1)}%"></span><span class="core-bar-peak" style="left: ${peakLeft.toFixed(1)}%"></span></div>
+    </div>`;
+  }
+
   function renderAlerts(warnings) {
     const node = qs('#host-alerts', container);
     if (!node) return;
@@ -386,7 +466,7 @@ export function hostPage(container, ctx) {
       html`<div class="banner banner-warn">
         <div class="banner-body">
           <strong>压测机健康警告</strong>
-          <span>${list.map((warning) => escapeHTML(warning)).join(' · ')}</span>
+          <span>${list.join(' · ')}</span>
         </div>
       </div>`,
     );
@@ -406,7 +486,7 @@ export function hostPage(container, ctx) {
               <thead><tr><th>挂载点</th><th>文件系统</th><th class="num">总量</th><th class="num">已用</th><th class="num">剩余</th><th class="num">使用率</th></tr></thead>
               <tbody>${disks.map(
                 (disk) => html`<tr>
-                  <td class="mono" title="${escapeHTML(fmtText(disk.mount))}">${fmtMount(disk.mount)}</td>
+                  <td class="mono" title="${fmtText(disk.mount)}">${fmtMount(disk.mount)}</td>
                   <td>${fmtText(disk.fs, '—')}</td>
                   <td class="num">${fmtMB(disk.total_mb)}</td>
                   <td class="num">${fmtMB(disk.used_mb)}</td>
@@ -463,7 +543,7 @@ export function hostPage(container, ctx) {
     const tone = state === 'critical' ? 'danger' : state === 'warn' ? 'warn' : state === 'ok' ? 'ok' : 'muted';
     const label = state === 'critical' ? '临界' : state === 'warn' ? '警告' : state === 'ok' ? '健康' : '未知';
     const title = Array.isArray(warnings) && warnings.length ? warnings.join('; ') : '';
-    return html`<span class="badge badge-${tone}" title="${escapeHTML(title)}"><span class="badge-dot" aria-hidden="true"></span>${label}</span>`;
+    return html`<span class="badge badge-${tone}" title="${title}"><span class="badge-dot" aria-hidden="true"></span>${label}</span>`;
   }
 
   function setConn(state) {

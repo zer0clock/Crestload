@@ -1,0 +1,27 @@
+# 构建上下文只需要 Go 源码、内嵌前端与容器部署文件。
+# 其余目录（文档、示例、测试、构建产物、运行时数据）不进入镜像。
+
+.git
+.github
+.agents
+.harness
+project-harness
+node_modules
+web/test
+web/coverage
+web/test-results
+docs
+examples
+coverage
+coverage.out
+coverage.html
+*.exe
+*.out
+*.log
+data
+data-test
+
+# 预构建路径（Dockerfile.prebuilt）只放行 linux 二进制，其余 dist 产物不进上下文。
+dist/*
+!dist/gostress-linux-amd64
+!dist/gostress-linux-arm64

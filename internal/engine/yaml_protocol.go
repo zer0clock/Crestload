@@ -26,13 +26,33 @@ func (x *yamlExecutor) execProtocol(ctx context.Context, step *scenario.Protocol
 			x.host.RecordScriptError(ctx, "scenario", err)
 			return model.OutcomeTargetError, err
 		}
-	case exec.ProtocolMySQL, exec.ProtocolClickHouse:
+	case exec.ProtocolMySQL, exec.ProtocolClickHouse, exec.ProtocolPostgres:
 		if err := x.buildSQL(ctx, req, step); err != nil {
 			x.host.RecordScriptError(ctx, "scenario", err)
 			return model.OutcomeTargetError, err
 		}
 	case exec.ProtocolKafka:
 		if err := x.buildKafka(ctx, req, step); err != nil {
+			x.host.RecordScriptError(ctx, "scenario", err)
+			return model.OutcomeTargetError, err
+		}
+	case exec.ProtocolRedis:
+		if err := x.buildRedis(ctx, req, step); err != nil {
+			x.host.RecordScriptError(ctx, "scenario", err)
+			return model.OutcomeTargetError, err
+		}
+	case exec.ProtocolRocketMQ:
+		if err := x.buildRocketMQ(ctx, req, step); err != nil {
+			x.host.RecordScriptError(ctx, "scenario", err)
+			return model.OutcomeTargetError, err
+		}
+	case exec.ProtocolMQTT:
+		if err := x.buildMQTT(ctx, req, step); err != nil {
+			x.host.RecordScriptError(ctx, "scenario", err)
+			return model.OutcomeTargetError, err
+		}
+	case exec.ProtocolGRPC:
+		if err := x.buildGRPC(ctx, req, step); err != nil {
 			x.host.RecordScriptError(ctx, "scenario", err)
 			return model.OutcomeTargetError, err
 		}
@@ -67,12 +87,16 @@ func (x *yamlExecutor) buildWebSocket(ctx context.Context, req *exec.ProtocolReq
 	if err != nil {
 		return x.scriptError(ctx, step.Name, "url", err)
 	}
+	resolvedURL, err := resolveWSURL(x.factory.wsBaseURL, rawURL)
+	if err != nil {
+		return x.scriptError(ctx, step.Name, "url", err)
+	}
 	headers := make(map[string]string, len(ws.Headers))
 	if err := x.renderHeaders(headers, ws.Headers); err != nil {
 		return x.scriptError(ctx, step.Name, "headers", err)
 	}
 	op := &exec.WebSocketRequest{
-		URL: rawURL, Headers: headers, SendType: ws.SendType,
+		URL: resolvedURL, Headers: headers, SendType: ws.SendType,
 		ExpectReply: ws.ExpectReply, Reuse: ws.Reuse,
 	}
 	if ws.Send != nil {
@@ -156,4 +180,97 @@ func (x *yamlExecutor) scriptError(ctx context.Context, endpoint, field string, 
 	wrapped := fmt.Errorf("endpoint %q %s: %w", endpoint, field, err)
 	x.host.RecordScriptError(ctx, "scenario", wrapped)
 	return wrapped
+}
+
+func (x *yamlExecutor) buildGRPC(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
+	grpcStep := step.GRPC
+	if grpcStep == nil {
+		return fmt.Errorf("endpoint %q: missing grpc definition", step.Name)
+	}
+	op := &exec.GRPCRequest{Method: grpcStep.Method}
+	if grpcStep.Body != nil {
+		body, err := grpcStep.Body.Render(x.renderCtx())
+		if err != nil {
+			return x.scriptError(ctx, step.Name, "body", err)
+		}
+		op.Body = []byte(body)
+	}
+	if len(grpcStep.Metadata) > 0 {
+		md := make(map[string]string, len(grpcStep.Metadata))
+		if err := x.renderHeaders(md, grpcStep.Metadata); err != nil {
+			return x.scriptError(ctx, step.Name, "metadata", err)
+		}
+		op.Metadata = md
+	}
+	req.GRPC = op
+	return nil
+}
+
+func (x *yamlExecutor) buildRedis(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
+	redisStep := step.Redis
+	if redisStep == nil {
+		return fmt.Errorf("endpoint %q: missing redis definition", step.Name)
+	}
+	args := make([]string, 0, len(redisStep.Args))
+	for i, arg := range redisStep.Args {
+		value, err := arg.Render(x.renderCtx())
+		if err != nil {
+			return x.scriptError(ctx, step.Name, fmt.Sprintf("args[%d]", i), err)
+		}
+		args = append(args, value)
+	}
+	req.Redis = &exec.RedisRequest{Command: redisStep.Command, Args: args}
+	return nil
+}
+
+func (x *yamlExecutor) buildMQTT(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
+	mqttStep := step.MQTT
+	if mqttStep == nil {
+		return fmt.Errorf("endpoint %q: missing mqtt definition", step.Name)
+	}
+	topic, err := mqttStep.Topic.Render(x.renderCtx())
+	if err != nil {
+		return x.scriptError(ctx, step.Name, "topic", err)
+	}
+	op := &exec.MQTTRequest{Action: mqttStep.Action, Topic: topic, QoS: mqttStep.QoS, Retain: mqttStep.Retain}
+	if mqttStep.Payload != nil {
+		payload, err := mqttStep.Payload.Render(x.renderCtx())
+		if err != nil {
+			return x.scriptError(ctx, step.Name, "payload", err)
+		}
+		op.Payload = []byte(payload)
+	}
+	req.MQTT = op
+	return nil
+}
+
+func (x *yamlExecutor) buildRocketMQ(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
+	rocketConfig := step.RocketMQ
+	if rocketConfig == nil {
+		return fmt.Errorf("endpoint %q: missing rocketmq definition", step.Name)
+	}
+	topic, err := rocketConfig.Topic.Render(x.renderCtx())
+	if err != nil {
+		return x.scriptError(ctx, step.Name, "topic", err)
+	}
+	op := &exec.RocketMQRequest{Action: rocketConfig.Action, Topic: topic}
+	if rocketConfig.Tag != nil {
+		if op.Tag, err = rocketConfig.Tag.Render(x.renderCtx()); err != nil {
+			return x.scriptError(ctx, step.Name, "tag", err)
+		}
+	}
+	if rocketConfig.Key != nil {
+		if op.Key, err = rocketConfig.Key.Render(x.renderCtx()); err != nil {
+			return x.scriptError(ctx, step.Name, "key", err)
+		}
+	}
+	if rocketConfig.Body != nil {
+		body, err := rocketConfig.Body.Render(x.renderCtx())
+		if err != nil {
+			return x.scriptError(ctx, step.Name, "body", err)
+		}
+		op.Body = []byte(body)
+	}
+	req.RocketMQ = op
+	return nil
 }

@@ -58,6 +58,7 @@ test('run page renders KPIs, charts, tabs and stream', async () => {
   assert.equal(document.getElementById('run-conn').textContent, '实时');
   assert.match(document.querySelector('#run-actions').textContent, /停止/);
   assert.match(document.getElementById('run-meta').textContent, /开始/);
+  assert.match(document.getElementById('run-meta').textContent, /ws:\/\/127\.0\.0\.1:8080/);
   assert.match(document.getElementById('run-banners').textContent, /资源受限/);
   assert.match(document.getElementById('run-banners').textContent, /预检警告/);
   assert.match(document.getElementById('run-gauge-meta').textContent, /\/var\/…\/data/);

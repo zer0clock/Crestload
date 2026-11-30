@@ -24,6 +24,7 @@ export const RUN_FORM_DEFAULTS = {
   name: '',
   scriptId: '',
   baseUrl: '',
+  wsBaseUrl: '',
   users: 100,
   spawnRate: 10,
   durationSeconds: 60,
@@ -39,7 +40,25 @@ export const RUN_FORM_DEFAULTS = {
   headersText: '',
   variablesText: '',
   seed: '',
+  thresholdsText: '',
+  executor: '',
+  stagesText: '',
+  preAllocatedVUs: '',
+  gracefulStopSeconds: '',
+  warmupSeconds: '',
 };
+
+export const PROFILE_EXECUTORS = ['constant-vus', 'ramping-vus', 'constant-arrival-rate', 'ramping-arrival-rate'];
+
+export const THRESHOLD_GLOBAL_STATS = [
+  'qps', 'qps_success', 'tps', 'tps_success', 'failure_rate', 'dropped_iterations',
+  'latency_request_p50', 'latency_request_p95', 'latency_request_p99',
+  'latency_transaction_p50', 'latency_transaction_p95', 'latency_transaction_p99',
+];
+
+export const THRESHOLD_SCOPED_STATS = ['p50', 'p90', 'p95', 'p99', 'p999', 'avg', 'max', 'count', 'rate'];
+export const THRESHOLD_SCOPES = ['request', 'transaction', 'group', 'custom'];
+export const THRESHOLD_MAX = 50;
 
 /** Build the initial form values from GET /system defaults. */
 export function initialRunFormValues(defaults) {
@@ -163,6 +182,175 @@ function validateBaseUrl(baseUrl, errors) {
   if (!parsed.host) errors.push('base_url 必须包含主机名');
 }
 
+function validateWSBaseUrl(wsBaseUrl, errors) {
+  if (!wsBaseUrl) return;
+  let parsed;
+  try {
+    parsed = new URL(wsBaseUrl);
+  } catch (error) {
+    errors.push('ws_base_url 不是合法 URL');
+    return;
+  }
+  if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
+    errors.push('ws_base_url 必须以 ws:// 或 wss:// 开头');
+  }
+  if (!parsed.host) errors.push('ws_base_url 必须包含主机名');
+  if ((parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
+    errors.push('ws_base_url 只支持 ws(s)://host:port，不能带 path/query/fragment');
+  }
+}
+
+const THRESHOLD_OPS = { '<': 'lt', '<=': 'lte', '>': 'gt', '>=': 'gte', lt: 'lt', lte: 'lte', gt: 'gt', gte: 'gte' };
+
+/** Parse the thresholds textarea (one assertion per line). */
+export function parseThresholdsText(text) {
+  const thresholds = [];
+  const errors = [];
+  String(text ?? '').split(/\r?\n/).forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) return;
+    const parts = line.split(/\s+/);
+    if (parts.length < 3 || parts.length > 4) {
+      errors.push('第 ' + (index + 1) + ' 行：格式应为 stat op value [abort]');
+      return;
+    }
+    const [metric, rawOp, rawValue, flag] = parts;
+    const op = THRESHOLD_OPS[rawOp.toLowerCase()];
+    if (!op) {
+      errors.push('第 ' + (index + 1) + ' 行：不支持的操作符 ' + rawOp);
+      return;
+    }
+    const value = Number(rawValue);
+    if (!Number.isFinite(value)) {
+      errors.push('第 ' + (index + 1) + ' 行：阈值必须是数字');
+      return;
+    }
+    let scope = '';
+    let name = '';
+    let stat = metric.toLowerCase();
+    const dot = metric.lastIndexOf('.');
+    if (dot > 0) {
+      const left = metric.slice(0, dot);
+      stat = metric.slice(dot + 1).toLowerCase();
+      const colon = left.indexOf(':');
+      if (colon > 0) {
+        scope = left.slice(0, colon).toLowerCase();
+        name = left.slice(colon + 1);
+      } else {
+        errors.push('第 ' + (index + 1) + ' 行：带作用域的指标应写成 scope:name.stat');
+        return;
+      }
+    }
+    if (scope) {
+      if (!THRESHOLD_SCOPES.includes(scope)) {
+        errors.push('第 ' + (index + 1) + ' 行：不支持的作用域 ' + scope);
+        return;
+      }
+      if (!name) {
+        errors.push('第 ' + (index + 1) + ' 行：作用域后必须带指标名称');
+        return;
+      }
+      if (!THRESHOLD_SCOPED_STATS.includes(stat)) {
+        errors.push('第 ' + (index + 1) + ' 行：不支持的统计量 ' + stat);
+        return;
+      }
+    } else if (!THRESHOLD_GLOBAL_STATS.includes(stat)) {
+      errors.push('第 ' + (index + 1) + ' 行：不支持的统计量 ' + stat);
+      return;
+    }
+    if (flag !== undefined && flag !== 'abort') {
+      errors.push('第 ' + (index + 1) + ' 行：末尾只能是 abort');
+      return;
+    }
+    const threshold = { stat, op, value };
+    if (scope) {
+      threshold.scope = scope;
+      threshold.name = name;
+    }
+    if (flag === 'abort') threshold.abort_on_fail = true;
+    thresholds.push(threshold);
+  });
+  if (thresholds.length > THRESHOLD_MAX) {
+    errors.push('阈值最多 ' + THRESHOLD_MAX + ' 条');
+    return { thresholds: [], errors };
+  }
+  return { thresholds, errors };
+}
+
+/** Parse the profile stages textarea (target,duration_seconds per line). */
+export function parseStagesText(text) {
+  const stages = [];
+  const errors = [];
+  String(text ?? '').split(/\r?\n/).forEach((rawLine, index) => {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) return;
+    const parts = line.split(/[\s,]+/);
+    if (parts.length !== 2) {
+      errors.push('第 ' + (index + 1) + ' 行：格式应为 target,duration_seconds');
+      return;
+    }
+    const target = Number(parts[0]);
+    const duration = parseInteger(parts[1]);
+    if (!Number.isFinite(target) || target < 0 || target > 1000000) {
+      errors.push('第 ' + (index + 1) + ' 行：target 必须是 0 – 1,000,000 的数字');
+      return;
+    }
+    if (duration === undefined || duration < 1 || duration > 14400) {
+      errors.push('第 ' + (index + 1) + ' 行：duration_seconds 必须是 1 – 14400 的整数');
+      return;
+    }
+    stages.push({ target, duration_seconds: duration });
+  });
+  return { stages, errors };
+}
+
+/** Build the profile object from form values (undefined means legacy mode). */
+export function buildProfile(input) {
+  const executor = String(input.executor ?? '').trim();
+  if (!executor) return { profile: undefined, errors: [] };
+  const errors = [];
+  if (!PROFILE_EXECUTORS.includes(executor)) errors.push('不支持的执行器 ' + executor);
+  const parsed = parseStagesText(input.stagesText);
+  errors.push.apply(errors, parsed.errors);
+  if (parsed.stages.length === 0) errors.push('负载模型至少需要一个阶段');
+  let total = 0;
+  parsed.stages.forEach((stage) => {
+    total += stage.duration_seconds;
+  });
+  if (total > 14400) errors.push('负载模型总时长不能超过 14400 秒');
+  const ramp = executor === 'ramping-vus' || executor === 'ramping-arrival-rate';
+  if (!ramp && parsed.stages.length > 1) errors.push('该执行器只允许一个阶段');
+  const arrival = executor === 'constant-arrival-rate' || executor === 'ramping-arrival-rate';
+  if (!arrival) {
+    parsed.stages.forEach((stage, index) => {
+      if (!Number.isInteger(stage.target)) {
+        errors.push('第 ' + (index + 1) + ' 个阶段的 target 必须是整数 VU 数');
+      }
+    });
+  }
+  const profile = { executor, stages: parsed.stages };
+  const preAllocated = parseInteger(input.preAllocatedVUs);
+  if (arrival) {
+    if (preAllocated === undefined || preAllocated < 1 || preAllocated > 1000000) {
+      errors.push('到达率模型需要 pre_allocated_vus（1 – 1,000,000）');
+    } else {
+      profile.pre_allocated_vus = preAllocated;
+    }
+  } else if (String(input.preAllocatedVUs ?? '').trim()) {
+    errors.push('pre_allocated_vus 只适用于到达率模型');
+  }
+  const gracefulText = String(input.gracefulStopSeconds ?? '').trim();
+  if (gracefulText) {
+    const graceful = parseInteger(gracefulText);
+    if (graceful === undefined || graceful < 0 || graceful > 3600) {
+      errors.push('graceful_stop_seconds 必须是 0 – 3600 的整数');
+    } else {
+      profile.graceful_stop_seconds = graceful;
+    }
+  }
+  return { profile, errors };
+}
+
 /** Validate raw form values; returns human readable error strings. */
 export function validateRunForm(values) {
   const input = values || {};
@@ -172,6 +360,7 @@ export function validateRunForm(values) {
   const name = String(input.name ?? '').trim();
   if (name.length > RUN_LIMITS.nameMax) errors.push('运行名称最多 ' + RUN_LIMITS.nameMax + ' 个字符');
   validateBaseUrl(String(input.baseUrl ?? '').trim(), errors);
+  validateWSBaseUrl(String(input.wsBaseUrl ?? '').trim(), errors);
 
   const users = parseInteger(input.users);
   if (users === undefined) errors.push('users 必须是整数');
@@ -244,6 +433,18 @@ export function validateRunForm(values) {
     if (seed === undefined) errors.push('seed 必须是安全范围内的整数（最多 16 位十进制）');
   }
 
+  const thresholdResult = parseThresholdsText(input.thresholdsText);
+  errors.push.apply(errors, thresholdResult.errors);
+  const profileResult = buildProfile(input);
+  errors.push.apply(errors, profileResult.errors);
+  const warmupText = String(input.warmupSeconds ?? '').trim();
+  if (warmupText) {
+    const warmup = parseInteger(warmupText);
+    if (warmup === undefined || warmup < 0 || warmup > 14400) {
+      errors.push('warmup_seconds 必须是 0 – 14400 的整数');
+    }
+  }
+
   return errors;
 }
 
@@ -276,6 +477,8 @@ export function buildRunConfig(values) {
   if (name) config.name = name;
   const baseUrl = String(input.baseUrl ?? '').trim();
   if (baseUrl) config.base_url = baseUrl;
+  const wsBaseUrl = String(input.wsBaseUrl ?? '').trim();
+  if (wsBaseUrl) config.ws_base_url = wsBaseUrl;
 
   if (input.thinkEnabled) {
     config.think_time_ms = {
@@ -291,6 +494,16 @@ export function buildRunConfig(values) {
   if (seedText) {
     const seed = parseInteger(seedText);
     if (seed !== undefined) config.seed = seed;
+  }
+
+  const thresholdResult = parseThresholdsText(input.thresholdsText);
+  if (thresholdResult.thresholds.length > 0) config.thresholds = thresholdResult.thresholds;
+  const profileResult = buildProfile(input);
+  if (profileResult.profile) config.profile = profileResult.profile;
+  const warmupText = String(input.warmupSeconds ?? '').trim();
+  if (warmupText) {
+    const warmup = parseInteger(warmupText);
+    if (warmup !== undefined) config.warmup_seconds = warmup;
   }
 
   return { config, errors };

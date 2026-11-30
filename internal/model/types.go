@@ -92,13 +92,33 @@ type WaitMS struct {
 
 // HTTPOptions configures the HTTP driver for a run.
 type HTTPOptions struct {
-	TimeoutMS             int               `json:"timeout_ms"`
-	ConnectTimeoutMS      int               `json:"connect_timeout_ms"`
-	MaxConnsPerHost       int               `json:"max_conns_per_host"`
-	FollowRedirects       bool              `json:"follow_redirects"`
-	HTTP2                 bool              `json:"http2"`
-	TLSInsecureSkipVerify bool              `json:"tls_insecure_skip_verify"`
-	Headers               map[string]string `json:"headers,omitempty"`
+	TimeoutMS             int  `json:"timeout_ms"`
+	ConnectTimeoutMS      int  `json:"connect_timeout_ms"`
+	MaxConnsPerHost       int  `json:"max_conns_per_host"`
+	FollowRedirects       bool `json:"follow_redirects"`
+	HTTP2                 bool `json:"http2"`
+	TLSInsecureSkipVerify bool `json:"tls_insecure_skip_verify"`
+	// DisableTiming turns off the httptrace phase timing (dns/connect/tls/ttfb).
+	DisableTiming bool `json:"disable_timing,omitempty"`
+	// DisableCompression turns off transparent gzip negotiation/decompression.
+	DisableCompression bool `json:"disable_compression,omitempty"`
+	// ProxyURL routes requests through an HTTP(S) proxy.
+	ProxyURL string `json:"proxy_url,omitempty"`
+	// CAFile/CertFile/KeyFile configure custom roots and mutual TLS.
+	CAFile   string `json:"ca_file,omitempty"`
+	CertFile string `json:"cert_file,omitempty"`
+	KeyFile  string `json:"key_file,omitempty"`
+	// DNSTTLMS caches DNS answers for this long (0 disables the cache).
+	DNSTTLMS int `json:"dns_ttl_ms,omitempty"`
+	// HostHeader overrides the HTTP Host header (virtual-host load testing).
+	HostHeader string            `json:"host_header,omitempty"`
+	Headers    map[string]string `json:"headers,omitempty"`
+}
+
+// BaseURLTarget is one weighted target base URL.
+type BaseURLTarget struct {
+	URL    string `json:"url"`
+	Weight int    `json:"weight,omitempty"`
 }
 
 // HealthThresholds overrides generator health limits. Zero values mean "use default".
@@ -115,9 +135,11 @@ type HealthThresholds struct {
 
 // RunConfig is the user supplied configuration for one load test.
 type RunConfig struct {
-	ScriptID        string            `json:"script_id,omitempty"`
-	Name            string            `json:"name,omitempty"`
-	BaseURL         string            `json:"base_url,omitempty"`
+	ScriptID string `json:"script_id,omitempty"`
+	Name     string `json:"name,omitempty"`
+	BaseURL  string `json:"base_url,omitempty"`
+	// WSBaseURL overrides the scheme/host/port of every WebSocket endpoint.
+	WSBaseURL       string            `json:"ws_base_url,omitempty"`
 	Users           int               `json:"users"`
 	SpawnRate       float64           `json:"spawn_rate"`
 	DurationSeconds int               `json:"duration_seconds"`
@@ -126,6 +148,73 @@ type RunConfig struct {
 	Variables       map[string]string `json:"variables,omitempty"`
 	Seed            int64             `json:"seed,omitempty"`
 	Health          *HealthThresholds `json:"health,omitempty"`
+	// Thresholds is the run-level gate list. Scenario-level thresholds are
+	// merged in front of these by the control manager.
+	Thresholds []Threshold `json:"thresholds,omitempty"`
+	// Profile selects the load model. Nil means the legacy users/spawn_rate/
+	// duration shorthand, which Normalize maps to an equivalent profile.
+	Profile *LoadProfile `json:"profile,omitempty"`
+	// WarmupSeconds excludes the beginning of a run from the steady-state view.
+	WarmupSeconds int `json:"warmup_seconds,omitempty"`
+	// BaseURLs distributes VUs across multiple weighted targets.
+	BaseURLs []BaseURLTarget `json:"base_urls,omitempty"`
+	// MaxIterations stops the run after this many completed iterations (0 = no cap).
+	MaxIterations int `json:"max_iterations,omitempty"`
+	// TargetMetrics samples a Prometheus-compatible endpoint during the run.
+	TargetMetrics *TargetMetricsConfig `json:"target_metrics,omitempty"`
+}
+
+// SocketDemand is the per-VU socket footprint derived from a compiled scenario.
+// It lets preflight size the ephemeral port budget before a run starts: one socket
+// per VU is not the whole story when every VU also keeps reusable WebSockets open.
+type SocketDemand struct {
+	// PerVU is the number of sockets one VU holds at steady state.
+	PerVU int
+	// ReusedWebSockets is how many reuse:true WebSocket endpoints one VU keeps.
+	ReusedWebSockets int
+	// WebSocketEndpoints is how many distinct WebSocket endpoints the scenario has.
+	WebSocketEndpoints int
+}
+
+// TargetMetricQuery is one PromQL query collected during the run.
+type TargetMetricQuery struct {
+	Name  string `json:"name"`
+	Query string `json:"query"`
+}
+
+// TargetMetricsConfig configures target-side Prometheus sampling.
+type TargetMetricsConfig struct {
+	URL             string              `json:"url"`
+	IntervalSeconds int                 `json:"interval_seconds,omitempty"`
+	TimeoutMS       int                 `json:"timeout_ms,omitempty"`
+	Headers         map[string]string   `json:"headers,omitempty"`
+	Queries         []TargetMetricQuery `json:"queries"`
+}
+
+// TargetSample is one scrape of all configured target metrics.
+type TargetSample struct {
+	Timestamp time.Time          `json:"timestamp"`
+	Values    map[string]float64 `json:"values"`
+}
+
+// TargetSeriesStat summarizes one target metric across the run.
+type TargetSeriesStat struct {
+	Name    string  `json:"name"`
+	Min     float64 `json:"min"`
+	Max     float64 `json:"max"`
+	Mean    float64 `json:"mean"`
+	Last    float64 `json:"last"`
+	Samples int     `json:"samples"`
+}
+
+// TargetMetricsReport is the persisted target-side view of a run.
+type TargetMetricsReport struct {
+	URL             string             `json:"url"`
+	IntervalSeconds int                `json:"interval_seconds"`
+	Samples         []TargetSample     `json:"samples,omitempty"`
+	Summary         []TargetSeriesStat `json:"summary,omitempty"`
+	Errors          int                `json:"errors,omitempty"`
+	LastError       string             `json:"last_error,omitempty"`
 }
 
 // UsersSnapshot is the VU population state.
@@ -138,13 +227,14 @@ type UsersSnapshot struct {
 
 // Quantiles is a latency distribution summary in milliseconds.
 type Quantiles struct {
-	P50MS float64 `json:"p50_ms"`
-	P90MS float64 `json:"p90_ms"`
-	P95MS float64 `json:"p95_ms"`
-	P99MS float64 `json:"p99_ms"`
-	MaxMS float64 `json:"max_ms"`
-	AvgMS float64 `json:"avg_ms"`
-	Count int64   `json:"count"`
+	P50MS  float64 `json:"p50_ms"`
+	P90MS  float64 `json:"p90_ms"`
+	P95MS  float64 `json:"p95_ms"`
+	P99MS  float64 `json:"p99_ms"`
+	P999MS float64 `json:"p999_ms,omitempty"`
+	MaxMS  float64 `json:"max_ms"`
+	AvgMS  float64 `json:"avg_ms"`
+	Count  int64   `json:"count"`
 }
 
 // Rate is a throughput summary used for both QPS and TPS.
@@ -186,10 +276,20 @@ type TransactionStats struct {
 	Quantiles
 }
 
+// IterationLag summarizes the schedule-to-start delay of arrival-rate
+// iterations. A growing lag is the coordinated-omission signal: the generator
+// could not start iterations on time.
+type IterationLag struct {
+	P99MS float64 `json:"p99_ms"`
+	MaxMS float64 `json:"max_ms"`
+	Count int64   `json:"count"`
+}
+
 // LatencySnapshot groups request and transaction latency.
 type LatencySnapshot struct {
-	Request     Quantiles `json:"request"`
-	Transaction Quantiles `json:"transaction"`
+	Request     Quantiles        `json:"request"`
+	Transaction Quantiles        `json:"transaction"`
+	Breakdown   *TimingBreakdown `json:"breakdown,omitempty"`
 }
 
 // HealthState is the generator health classification.
@@ -220,6 +320,22 @@ type GeneratorSnapshot struct {
 	RSSMB      float64         `json:"rss_mb"`
 	System     *SystemSnapshot `json:"system,omitempty"`
 	Events     []HealthEvent   `json:"events,omitempty"`
+
+	// Diagnostics added in v1.2. CPU is a fraction of the whole machine; the
+	// fields below explain what that CPU was spent on.
+	//
+	// CPUCores is the absolute process CPU rate in cores (not clamped), so a
+	// 16-core saturated generator reports 16 rather than 0.99.
+	CPUCores float64 `json:"cpu_cores,omitempty"`
+	// GoroutinesCreated is the goroutine creation rate per second: a proxy for
+	// connection churn, since every new connection costs two goroutines.
+	GoroutinesCreated float64 `json:"goroutines_created,omitempty"`
+	// Runnable is the current runnable goroutine count (scheduler backlog).
+	Runnable int64 `json:"runnable,omitempty"`
+	// MutexWaitMS is how many milliseconds per wall second goroutines spent
+	// blocked on mutexes. Above 1000 means more than one core was lost to lock
+	// contention.
+	MutexWaitMS float64 `json:"mutex_wait_ms,omitempty"`
 }
 
 // SeriesPoint is one second of aggregated time-series data.
@@ -238,6 +354,13 @@ type SeriesPoint struct {
 	GCCPU            float64      `json:"gc_cpu"`
 	SchedP99MS       float64      `json:"sched_p99_ms"`
 	System           *SystemPoint `json:"system,omitempty"`
+
+	// Generator diagnostics (v1.2, additive).
+	CPUCores          float64 `json:"cpu_cores,omitempty"`
+	GoroutinesCreated float64 `json:"goroutines_created,omitempty"`
+	MutexWaitMS       float64 `json:"mutex_wait_ms,omitempty"`
+	LocalSocketErrors int64   `json:"local_socket_errors,omitempty"`
+	ShedIterations    int64   `json:"shed_iterations,omitempty"`
 }
 
 // ErrorStat aggregates one class of error.
@@ -263,29 +386,58 @@ type Quality struct {
 	GeneratorLimited bool        `json:"generator_limited"`
 	HealthState      HealthState `json:"health_state"`
 	Notes            []string    `json:"notes"`
+	// GeneratorReasons lists machine readable causes behind generator_limited.
+	// It answers "the generator was the bottleneck, but why?" without making
+	// the reader parse Chinese notes.
+	GeneratorReasons []string `json:"generator_reasons,omitempty"`
 }
 
 // Snapshot is the live/final view of a run.
 type Snapshot struct {
-	RunID          string             `json:"run_id"`
-	Name           string             `json:"name,omitempty"`
-	Status         RunStatus          `json:"status"`
-	StartedAt      time.Time          `json:"started_at"`
-	FinishedAt     *time.Time         `json:"finished_at,omitempty"`
-	ElapsedSeconds float64            `json:"elapsed_seconds"`
-	Config         RunConfig          `json:"config"`
-	Script         ScriptInfo         `json:"script"`
-	Users          UsersSnapshot      `json:"users"`
-	QPS            Rate               `json:"qps"`
-	TPS            Rate               `json:"tps"`
-	Latency        LatencySnapshot    `json:"latency"`
-	Requests       []RequestStats     `json:"requests"`
-	Transactions   []TransactionStats `json:"transactions"`
-	Errors         []ErrorStat        `json:"errors"`
-	Generator      GeneratorSnapshot  `json:"generator"`
-	Quality        Quality            `json:"quality"`
-	Preflight      []PreflightWarning `json:"preflight,omitempty"`
-	Series         []SeriesPoint      `json:"series,omitempty"`
+	RunID          string        `json:"run_id"`
+	Name           string        `json:"name,omitempty"`
+	Status         RunStatus     `json:"status"`
+	StartedAt      time.Time     `json:"started_at"`
+	FinishedAt     *time.Time    `json:"finished_at,omitempty"`
+	ElapsedSeconds float64       `json:"elapsed_seconds"`
+	Config         RunConfig     `json:"config"`
+	Script         ScriptInfo    `json:"script"`
+	Users          UsersSnapshot `json:"users"`
+	// ScheduledIterations and DroppedIterations describe the arrival-rate
+	// schedule: every planned iteration is scheduled; a dropped one could not
+	// start because the pre-allocated VU pool was exhausted.
+	ScheduledIterations int64              `json:"scheduled_iterations,omitempty"`
+	DroppedIterations   int64              `json:"dropped_iterations,omitempty"`
+	IterationLag        *IterationLag      `json:"iteration_lag,omitempty"`
+	QPS                 Rate               `json:"qps"`
+	TPS                 Rate               `json:"tps"`
+	Latency             LatencySnapshot    `json:"latency"`
+	Requests            []RequestStats     `json:"requests"`
+	Transactions        []TransactionStats `json:"transactions"`
+	Errors              []ErrorStat        `json:"errors"`
+	StatusCodes         []StatusCodeStat   `json:"status_codes,omitempty"`
+	Groups              []GroupStats       `json:"groups,omitempty"`
+	CustomMetrics       []CustomMetricStat `json:"custom_metrics,omitempty"`
+	Generator           GeneratorSnapshot  `json:"generator"`
+	Quality             Quality            `json:"quality"`
+	// Target is the optional target-side Prometheus view attached during the run.
+	Target    *TargetMetricsReport `json:"target_metrics,omitempty"`
+	Preflight []PreflightWarning   `json:"preflight,omitempty"`
+	Series    []SeriesPoint        `json:"series,omitempty"`
+	// Thresholds holds the evaluated gate assertions. Empty means no gate was
+	// configured; a run without thresholds is never considered failed.
+	Thresholds []ThresholdResult `json:"thresholds,omitempty"`
+	// ThresholdAborted is true when a failing abort_on_fail threshold stopped
+	// the run before its planned duration.
+	ThresholdAborted bool `json:"threshold_aborted,omitempty"`
+	// Validity is computed when the run finishes; nil means "not evaluated"
+	// (for example a live snapshot).
+	Validity *Validity `json:"validity,omitempty"`
+	// Steady is the post-warm-up aggregate; nil when warmup_seconds is zero or
+	// the run produced no series points in the window.
+	Steady *SteadySummary `json:"steady,omitempty"`
+	// Capacity is the largest sustained throughput that met the configured SLO.
+	Capacity *CapacityEstimate `json:"capacity,omitempty"`
 }
 
 // RunSummary is a compact run record for history lists.
@@ -322,11 +474,17 @@ type Environment struct {
 	UptimeSeconds   uint64            `json:"uptime_seconds,omitempty"`
 }
 
+// ReportSchemaVersion is the current persisted report schema. Readers must
+// accept older versions: every field added since v1 is optional.
+const ReportSchemaVersion = 2
+
 // Report is the persisted, self-contained result document.
 type Report struct {
 	SchemaVersion int         `json:"schema_version"`
 	Environment   Environment `json:"environment"`
 	ScriptContent string      `json:"script_content,omitempty"`
+	// Artifacts lists add_summary output files stored beside the report.
+	Artifacts []string `json:"artifacts,omitempty"`
 	Snapshot
 }
 
@@ -345,6 +503,8 @@ type ValidationSummary struct {
 	Transactions int `json:"transactions"`
 	Connections  int `json:"connections,omitempty"`
 	Endpoints    int `json:"endpoints,omitempty"`
+	Thresholds   int `json:"thresholds,omitempty"`
+	Datasets     int `json:"datasets,omitempty"`
 }
 
 // ValidationResult is returned by POST /api/v1/scripts/validate.

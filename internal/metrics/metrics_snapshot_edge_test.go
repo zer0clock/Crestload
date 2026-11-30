@@ -77,9 +77,9 @@ func TestCreateMetricReturnsExistingAfterLock(t *testing.T) {
 
 func TestErrorStatsSkipsMissingAggregate(t *testing.T) {
 	collector, base := newTestCollector(t)
-	collector.mu.Lock()
+	collector.errorsMu.Lock()
 	collector.errorKeys = append(collector.errorKeys, errorKey{class: "ghost", side: "request"})
-	collector.mu.Unlock()
+	collector.errorsMu.Unlock()
 
 	snapshot := collector.Snapshot(base.Add(time.Second), false)
 	if len(snapshot.Errors) != 0 {
@@ -112,13 +112,15 @@ func TestErrorStatsSortsByCountClassSide(t *testing.T) {
 
 func TestErrorStatsTruncatesAboveCap(t *testing.T) {
 	collector, base := newTestCollector(t)
-	collector.mu.Lock()
+	collector.errorsMu.Lock()
 	for index := 0; index < maxErrorClasses+5; index++ {
 		key := errorKey{class: fmt.Sprintf("class-%02d", index), side: "request"}
+		aggregate := newErrorAggregate(key.class, key.side)
+		aggregate.count.Store(1)
 		collector.errorKeys = append(collector.errorKeys, key)
-		collector.errors[key] = &errorAggregate{stat: model.ErrorStat{Class: key.class, Side: key.side, Count: 1}}
+		collector.errors[key] = aggregate
 	}
-	collector.mu.Unlock()
+	collector.errorsMu.Unlock()
 
 	snapshot := collector.Snapshot(base.Add(time.Second), false)
 	if len(snapshot.Errors) != maxErrorClasses {

@@ -117,6 +117,25 @@ test('the route context navigate helper is wired to the router', () => {
   assert.equal(window.location.hash, '#/b');
 });
 
+test('replace navigation to the current hash does not re-render', () => {
+  const container = document.getElementById('app-main');
+  const renders = [];
+  const router = new Router({ container });
+  router.add('/scripts/:id', (el, ctx) => {
+    renders.push(ctx.params.id);
+  });
+  window.history.replaceState(null, '', '#/scripts/new');
+  router.handle();
+  assert.deepEqual(renders, ['new']);
+
+  router.navigate('/scripts/new', { replace: true });
+  assert.deepEqual(renders, ['new']);
+  assert.equal(router.current.path, '/scripts/new');
+
+  router.navigate('/scripts/new');
+  assert.deepEqual(renders, ['new', 'new']);
+});
+
 test('cleanup failures are logged and navigation continues', () => {
   const errors = [];
   console.error = (...args) => errors.push(args.join(' '));

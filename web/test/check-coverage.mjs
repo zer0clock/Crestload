@@ -44,7 +44,7 @@ const args = [
   process.execPath,
   '--test',
   '--test-force-exit',
-  '--test-concurrency=4',
+  '--test-concurrency=1',
   testGlob,
 ];
 

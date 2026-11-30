@@ -17,11 +17,14 @@ type Runtime struct {
 	conns map[string]exec.Connection
 	deps  deps
 
-	mu        sync.Mutex
-	mysql     map[string]sqlPool
-	ck        map[string]*clickHouseClient
-	producers map[string]kafkaProducer
-	closed    bool
+	mu           sync.Mutex
+	mysql        map[string]sqlPool
+	ck           map[string]*clickHouseClient
+	producers    map[string]kafkaProducer
+	grpc         map[string]*grpcClient
+	pg           map[string]sqlPool
+	rmqProducers map[string]rocketMQProducer
+	closed       bool
 }
 
 // NewRuntime validates connection declarations and creates the run-scoped
@@ -57,7 +60,10 @@ func newRuntime(runID string, conns map[string]exec.Connection, d deps) (*Runtim
 	return &Runtime{
 		runID: runID, conns: conns, deps: d,
 		mysql: map[string]sqlPool{}, ck: map[string]*clickHouseClient{},
-		producers: map[string]kafkaProducer{},
+		producers:    map[string]kafkaProducer{},
+		grpc:         map[string]*grpcClient{},
+		pg:           map[string]sqlPool{},
+		rmqProducers: map[string]rocketMQProducer{},
 	}, nil
 }
 
@@ -74,6 +80,26 @@ func validateConnection(conn exec.Connection) error {
 	case exec.ProtocolKafka:
 		if conn.Kafka == nil {
 			return errors.New("missing kafka config")
+		}
+	case exec.ProtocolGRPC:
+		if conn.GRPC == nil {
+			return errors.New("missing grpc config")
+		}
+	case exec.ProtocolPostgres:
+		if conn.Postgres == nil {
+			return errors.New("missing postgres config")
+		}
+	case exec.ProtocolRedis:
+		if conn.Redis == nil {
+			return errors.New("missing redis config")
+		}
+	case exec.ProtocolMQTT:
+		if conn.MQTT == nil {
+			return errors.New("missing mqtt config")
+		}
+	case exec.ProtocolRocketMQ:
+		if conn.RocketMQ == nil {
+			return errors.New("missing rocketmq config")
 		}
 	default:
 		return fmt.Errorf("unsupported connection kind %q", conn.Kind)
@@ -110,6 +136,30 @@ func (r *Runtime) mysqlPool(conn exec.Connection) (sqlPool, error) {
 	pool.SetMaxIdleConns(conn.MySQL.MaxIdle)
 	pool.SetConnMaxLifetime(conn.MySQL.ConnMaxLifetime)
 	r.mysql[conn.Name] = pool
+	return pool, nil
+}
+
+func (r *Runtime) postgresPool(conn exec.Connection) (sqlPool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.closed {
+		return nil, errors.New("protocol runtime closed")
+	}
+	if pool := r.pg[conn.Name]; pool != nil {
+		return pool, nil
+	}
+	if conn.Postgres == nil {
+		return nil, fmt.Errorf("connection %q is not postgres", conn.Name)
+	}
+	dsn := buildPostgresDSN(*conn.Postgres)
+	pool, err := r.deps.openPostgres(*conn.Postgres, dsn)
+	if err != nil {
+		return nil, err
+	}
+	pool.SetMaxOpenConns(conn.Postgres.MaxOpen)
+	pool.SetMaxIdleConns(conn.Postgres.MaxIdle)
+	pool.SetConnMaxLifetime(conn.Postgres.ConnMaxLifetime)
+	r.pg[conn.Name] = pool
 	return pool, nil
 }
 
@@ -174,9 +224,15 @@ func (r *Runtime) Close() {
 	mysql := r.mysql
 	producers := r.producers
 	ck := r.ck
+	grpcClients := r.grpc
+	pgPools := r.pg
+	rmqProducers := r.rmqProducers
 	r.mysql = map[string]sqlPool{}
 	r.producers = map[string]kafkaProducer{}
 	r.ck = map[string]*clickHouseClient{}
+	r.grpc = map[string]*grpcClient{}
+	r.pg = map[string]sqlPool{}
+	r.rmqProducers = map[string]rocketMQProducer{}
 	r.mu.Unlock()
 	for _, pool := range mysql {
 		_ = pool.Close()
@@ -187,22 +243,34 @@ func (r *Runtime) Close() {
 	for _, c := range ck {
 		c.closeIdle()
 	}
+	for _, client := range grpcClients {
+		client.close()
+	}
+	for _, pool := range pgPools {
+		_ = pool.Close()
+	}
+	for _, producer := range rmqProducers {
+		_ = producer.Shutdown()
+	}
 }
 
 // NewVU creates the per-VU protocol state.
 func (r *Runtime) NewVU(id int) *VU {
-	return &VU{rt: r, id: id, ws: map[string]*webSocketConn{}, kc: map[string]kafkaConsumer{}}
+	return &VU{rt: r, id: id, ws: map[string]*webSocketConn{}, kc: map[string]kafkaConsumer{}, redis: map[string]*redisConn{}, mqtt: map[string]*mqttConn{}, rmqConsumers: map[string]rocketMQConsumer{}}
 }
 
 // VU owns per-VU protocol resources: WebSocket connections and Kafka
 // consumers. The engine calls Close when the VU stops.
 type VU struct {
-	rt     *Runtime
-	id     int
-	mu     sync.Mutex
-	ws     map[string]*webSocketConn
-	kc     map[string]kafkaConsumer
-	closed bool
+	rt           *Runtime
+	id           int
+	mu           sync.Mutex
+	ws           map[string]*webSocketConn
+	kc           map[string]kafkaConsumer
+	redis        map[string]*redisConn
+	mqtt         map[string]*mqttConn
+	rmqConsumers map[string]rocketMQConsumer
+	closed       bool
 }
 
 // Do executes one rendered protocol operation.
@@ -222,10 +290,18 @@ func (v *VU) Do(ctx context.Context, req *exec.ProtocolRequest) *exec.HTTPRespon
 	switch req.Kind {
 	case exec.ProtocolWebSocket:
 		return v.doWebSocket(ctx, req)
-	case exec.ProtocolMySQL, exec.ProtocolClickHouse:
+	case exec.ProtocolMySQL, exec.ProtocolClickHouse, exec.ProtocolPostgres:
 		return v.doSql(ctx, req)
+	case exec.ProtocolRedis:
+		return v.doRedis(ctx, req)
+	case exec.ProtocolMQTT:
+		return v.doMQTT(ctx, req)
+	case exec.ProtocolRocketMQ:
+		return v.doRocketMQ(ctx, req)
 	case exec.ProtocolKafka:
 		return v.doKafka(ctx, req)
+	case exec.ProtocolGRPC:
+		return v.doGRPC(ctx, req)
 	default:
 		return generatorFailed("protocol_kind", fmt.Errorf("unsupported protocol %q", req.Kind))
 	}
@@ -241,13 +317,28 @@ func (v *VU) Close() {
 	v.closed = true
 	ws := v.ws
 	kc := v.kc
+	redisConns := v.redis
+	mqttConns := v.mqtt
+	rmqConsumers := v.rmqConsumers
 	v.ws = map[string]*webSocketConn{}
 	v.kc = map[string]kafkaConsumer{}
+	v.redis = map[string]*redisConn{}
+	v.mqtt = map[string]*mqttConn{}
+	v.rmqConsumers = map[string]rocketMQConsumer{}
 	v.mu.Unlock()
 	for _, c := range ws {
 		c.close()
 	}
 	for _, c := range kc {
 		c.Close()
+	}
+	for _, c := range redisConns {
+		c.close()
+	}
+	for _, c := range mqttConns {
+		c.close()
+	}
+	for _, consumer := range rmqConsumers {
+		_ = consumer.Shutdown()
 	}
 }

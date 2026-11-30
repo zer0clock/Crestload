@@ -12,6 +12,7 @@ import (
 	"gostress/internal/metrics"
 	"gostress/internal/model"
 	"gostress/internal/store"
+	"gostress/internal/threshold"
 )
 
 func newManager(st *store.Store, log *slog.Logger, host *hostmon.Sampler) (*control.Manager, error) {
@@ -30,10 +31,13 @@ func newManager(st *store.Store, log *slog.Logger, host *hostmon.Sampler) (*cont
 		NewHealth: func(o control.HealthOptions) control.HealthMonitor {
 			return health.New(health.Config{Thresholds: o.Thresholds, CPUs: goruntime.NumCPU()})
 		},
-		Preflight:   preflight,
-		Environment: func() model.Environment { return hostEnvironment(host) },
-		Host:        hostFn,
-		Logger:      log,
+		Preflight:           preflight,
+		PreflightWithDemand: preflightWithDemand,
+		EvaluateThresholds:  threshold.Evaluate,
+		Raw:                 rawOptions,
+		Environment:         func() model.Environment { return hostEnvironment(host) },
+		Host:                hostFn,
+		Logger:              log,
 	})
 }
 

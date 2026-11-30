@@ -7,6 +7,7 @@ import {
   downloadFile,
   escapeHTML,
   qs,
+  qsa,
   readFileText,
   setBusy,
   showToast,
@@ -24,6 +25,8 @@ import {
   addEndpoint,
   addTransaction,
   addTransactionStep,
+  insertTransactionStep,
+  moveTransactionStepTo,
   createDefaultScenario,
   endpointDetail,
   exportFilename,
@@ -195,10 +198,16 @@ export function scenarioPage(container, ctx) {
   let scripts = [];
   let serverValidation = null;
   let clientValidation = { errors: [], warnings: [] };
+  let dragPayload = '';
 
   container.addEventListener('click', onClick);
   container.addEventListener('input', onInput);
   container.addEventListener('change', onChange);
+  container.addEventListener('dragstart', onDragStart);
+  container.addEventListener('dragover', onDragOver);
+  container.addEventListener('dragleave', onDragLeave);
+  container.addEventListener('drop', onDrop);
+  container.addEventListener('dragend', onDragEnd);
 
   if (!routeId) {
     landing = true;
@@ -214,6 +223,11 @@ export function scenarioPage(container, ctx) {
     container.removeEventListener('click', onClick);
     container.removeEventListener('input', onInput);
     container.removeEventListener('change', onChange);
+    container.removeEventListener('dragstart', onDragStart);
+    container.removeEventListener('dragover', onDragOver);
+    container.removeEventListener('dragleave', onDragLeave);
+    container.removeEventListener('drop', onDrop);
+    container.removeEventListener('dragend', onDragEnd);
   };
 
   async function loadLanding() {
@@ -392,11 +406,20 @@ export function scenarioPage(container, ctx) {
     return renderSettings();
   }
   function renderTransactions() {
-    let out = '<div class="sc-section-head"><div><h2>事务</h2><p class="muted">多个事务按权重混合执行；每个事务的完成计入 TPS。</p></div>' +
+    let out = '<div class="sc-section-head"><div><h2>事务</h2><p class="muted">拖拽接口组件到事务、拖动步骤排序；也可以用下方按钮操作。多个事务按权重混合执行。</p></div>' +
       '<button type="button" class="btn btn-primary btn-sm" data-action="add-transaction">' + icon('plus', 15) + ' 新增事务</button></div>';
     if (!model.transactions.length) {
       out += '<p class="empty-inline">还没有事务。先添加接口，再把接口串成事务。</p>';
       return out;
+    }
+    if (model.endpoints.length) {
+      out += '<div class="sc-palette" aria-label="可拖拽接口组件"><span class="sc-palette-title">' + icon('layers', 14) + ' 拖拽接口到右侧事务</span><div class="sc-palette-items">' +
+        model.endpoints.map((endpoint) => {
+          const protocol = protocolOf(endpoint);
+          return '<button type="button" class="sc-drag-chip" draggable="true" data-drag-endpoint="' + esc(endpoint.name) + '" title="拖拽到事务">' +
+            '<span class="badge badge-' + protocolTone(protocol) + '">' + esc(PROTOCOL_LABELS[protocol] || protocol) + '</span>' +
+            '<span>' + esc(endpoint.name || '(未命名)') + '</span></button>';
+        }).join('') + '</div></div>';
     }
     out += model.transactions
       .map((transaction, txIndex) => {
@@ -415,7 +438,7 @@ export function scenarioPage(container, ctx) {
           '<span class="spacer"></span>' +
           '<button type="button" class="icon-btn" data-action="delete-transaction" data-index="' + txIndex + '" title="删除事务">' + icon('trash', 15) + '</button>' +
           '</div>' +
-          '<div class="sc-steps">' + (stepRows || '<p class="empty-inline">事务还没有步骤。</p>') + '</div>' +
+          '<div class="sc-steps sc-drop-zone" data-drop-tx="' + txIndex + '">' + (stepRows || '<p class="sc-drop-hint">拖拽接口组件到这里，或用下方按钮添加。</p>') + '</div>' +
           '<div class="sc-step-add">' +
           '<select id="' + selectId + '">' + endpointOptions(model).map((option) => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join('') + '</select>' +
           '<button type="button" class="btn btn-ghost btn-sm" data-action="add-step" data-index="' + txIndex + '">' + icon('plus', 14) + ' 添加接口</button>' +
@@ -437,14 +460,16 @@ export function scenarioPage(container, ctx) {
       const options = endpointOptions(model)
         .map((option) => '<option value="' + esc(option.value) + '"' + (option.value === step.endpoint ? ' selected' : '') + '>' + esc(option.label) + '</option>')
         .join('');
-      return '<div class="sc-step" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+      return '<div class="sc-step" draggable="true" data-drag-step-tx="' + txIndex + '" data-drag-step-index="' + stepIndex + '" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+        '<span class="sc-drag-handle" title="拖动排序">' + icon('menu', 14) + '</span>' +
         '<span class="badge badge-muted">接口</span>' +
         '<select data-step-endpoint data-tx="' + txIndex + '" data-step="' + stepIndex + '">' + options + '</select>' +
         '<span class="spacer"></span>' + controls + '</div>';
     }
     if (step && step.sleep !== undefined) {
       const sleep = step.sleep;
-      return '<div class="sc-step" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+      return '<div class="sc-step" draggable="true" data-drag-step-tx="' + txIndex + '" data-drag-step-index="' + stepIndex + '" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+        '<span class="sc-drag-handle" title="拖动排序">' + icon('menu', 14) + '</span>' +
         '<span class="badge badge-info">sleep</span>' +
         '<label class="sc-inline-field">min <input type="number" data-sleep-tx="' + txIndex + '" data-sleep-step="' + stepIndex + '" data-sleep-field="min_ms" value="' + esc(sleep.min_ms) + '" min="0" max="' + LIMITS.waitMax + '"></label>' +
         '<label class="sc-inline-field">max <input type="number" data-sleep-tx="' + txIndex + '" data-sleep-step="' + stepIndex + '" data-sleep-field="max_ms" value="' + esc(sleep.max_ms) + '" min="0" max="' + LIMITS.waitMax + '"></label>' +
@@ -452,7 +477,8 @@ export function scenarioPage(container, ctx) {
     }
     if (step && step.set !== undefined) {
       const set = step.set;
-      return '<div class="sc-step" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+      return '<div class="sc-step" draggable="true" data-drag-step-tx="' + txIndex + '" data-drag-step-index="' + stepIndex + '" data-tx="' + txIndex + '" data-step="' + stepIndex + '">' +
+        '<span class="sc-drag-handle" title="拖动排序">' + icon('menu', 14) + '</span>' +
         '<span class="badge badge-info">set</span>' +
         '<input type="text" data-set="transactions.' + txIndex + '.steps.' + stepIndex + '.set.name" value="' + esc(set.name) + '" placeholder="变量名">' +
         '<input type="text" data-set="transactions.' + txIndex + '.steps.' + stepIndex + '.set.value" value="' + esc(set.value) + '" placeholder="值/模板">' +
@@ -681,6 +707,81 @@ export function scenarioPage(container, ctx) {
       '</div>' +
       mapEditor('默认 Headers', 'defaults.headers', model.defaults.headers, 'Header 名称', 'Header 值') +
       mapEditor('场景变量', 'variables', model.variables, '变量名', '变量值/模板');
+  }
+
+  function dragEventTarget(event) {
+    return event.target.closest('[data-drag-endpoint], [data-drag-step-index]');
+  }
+
+  function onDragStart(event) {
+    const target = dragEventTarget(event);
+    if (!target) return;
+    if (target.hasAttribute('data-drag-endpoint')) {
+      dragPayload = 'endpoint:' + target.getAttribute('data-drag-endpoint');
+    } else {
+      dragPayload = 'step:' + target.getAttribute('data-drag-step-tx') + ':' + target.getAttribute('data-drag-step-index');
+    }
+    if (event.dataTransfer) {
+      event.dataTransfer.setData('text/plain', dragPayload);
+      event.dataTransfer.effectAllowed = 'copyMove';
+    }
+    target.classList.add('is-dragging');
+  }
+
+  function onDragOver(event) {
+    const zone = event.target.closest('[data-drop-tx]');
+    if (!zone || !dragPayload) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = dragPayload.indexOf('step:') === 0 ? 'move' : 'copy';
+    zone.classList.add('is-drop-target');
+  }
+
+  function onDragLeave(event) {
+    const zone = event.target.closest('[data-drop-tx]');
+    if (!zone) return;
+    if (event.relatedTarget && zone.contains(event.relatedTarget)) return;
+    zone.classList.remove('is-drop-target');
+  }
+
+  function readDragPayload(event) {
+    if (event.dataTransfer && typeof event.dataTransfer.getData === 'function') {
+      const data = event.dataTransfer.getData('text/plain');
+      if (data) return data;
+    }
+    return dragPayload;
+  }
+
+  function onDrop(event) {
+    const zone = event.target.closest('[data-drop-tx]');
+    if (!zone) return;
+    event.preventDefault();
+    zone.classList.remove('is-drop-target');
+    const payload = readDragPayload(event);
+    if (!payload) return;
+    const txIndex = Number(zone.getAttribute('data-drop-tx'));
+    const transaction = model.transactions[txIndex];
+    if (!transaction) return;
+    const stepNode = event.target.closest('[data-drag-step-index]');
+    const stepIndex = stepNode ? Number(stepNode.getAttribute('data-drag-step-index')) : transaction.steps.length;
+    if (payload.indexOf('endpoint:') === 0) {
+      insertTransactionStep(model, txIndex, stepIndex, payload.slice('endpoint:'.length));
+      markDirty();
+      renderBuilder();
+      showToast('已把接口组件加入事务', 'success');
+    } else if (payload.indexOf('step:') === 0) {
+      const parts = payload.split(':');
+      if (moveTransactionStepTo(model, Number(parts[1]), Number(parts[2]), txIndex, stepIndex)) {
+        markDirty();
+        renderBuilder();
+      }
+    }
+    dragPayload = '';
+  }
+
+  function onDragEnd() {
+    dragPayload = '';
+    qsa('.is-dragging', container).forEach((node) => node.classList.remove('is-dragging'));
+    qsa('.is-drop-target', container).forEach((node) => node.classList.remove('is-drop-target'));
   }
 
   function onClick(event) {

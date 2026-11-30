@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { showToast } from './dom.js';
 import { homePage } from './pages/home.js';
 import { hostPage } from './pages/host.js';
+import { comparePage } from './pages/compare.js';
 import { historyPage } from './pages/history.js';
 import { reportPage } from './pages/report.js';
 import { runPage } from './pages/run.js';
@@ -267,15 +268,14 @@ export function main() {
   router
     .add('/', homePage)
     .add('/scenario', scenarioPage)
-    .add('/scenario/new', scenarioPage)
     .add('/scenario/:id', scenarioPage)
     .add('/scripts', scriptsPage)
-    .add('/scripts/new', scriptsPage)
     .add('/scripts/:id', scriptsPage)
     .add('/host', hostPage)
     .add('/runs/:id', runPage)
     .add('/history', historyPage)
-    .add('/report/:id', reportPage);
+    .add('/report/:id', reportPage)
+    .add('/compare/:a/:b', comparePage);
 
   setupRefresh(router);
   router.start();

@@ -31,6 +31,10 @@ var (
 
 	compile = compileScript
 
+	// rawOptions is set by cmdRun before managerNew so the manager can hand the
+	// optional raw sink to the engine; serve leaves it nil.
+	rawOptions *engine.RawOptions
+
 	storeNew           = store.New
 	hostNew            = hostmon.New
 	managerNew         = newManager
@@ -44,6 +48,12 @@ var (
 	}
 	preflight = func(cfg model.RunConfig, dataDir string) []model.PreflightWarning {
 		warnings := health.Preflight(cfg, dataDir)
+		return append(warnings, hostmon.Preflight(dataDir)...)
+	}
+	// preflightWithDemand folds in the compiled scenario's socket footprint so
+	// the port budget warns before an avoidable EADDRNOTAVAIL storm.
+	preflightWithDemand = func(cfg model.RunConfig, dataDir string, demand model.SocketDemand) []model.PreflightWarning {
+		warnings := health.PreflightWithDemand(cfg, dataDir, demand)
 		return append(warnings, hostmon.Preflight(dataDir)...)
 	}
 	engineRun     = func(eng *engine.Engine, ctx context.Context) error { return eng.Run(ctx) }

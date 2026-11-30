@@ -3,6 +3,7 @@
 package platform
 
 import (
+	"runtime"
 	"strconv"
 	"syscall"
 	"unsafe"
@@ -51,6 +52,8 @@ func Detect() Limits {
 
 	lim.MaxOpenFiles = 0
 	lim.Detail["max_open_files"] = "unlimited"
+	lim.Detail["container"] = "false"
+	lim.Detail["gomaxprocs"] = strconv.Itoa(runtime.GOMAXPROCS(0))
 	return lim
 }
 
@@ -102,6 +105,48 @@ var (
 		return ok
 	}
 )
+
+// procGetProcessTimes is the kernel32 entry point for process CPU time.
+var procGetProcessTimes = kernel32.NewProc("GetProcessTimes")
+
+// getProcessTimes is a seam so tests can exercise the success and failure
+// paths without depending on the host's live counters.
+var getProcessTimes = func(handle syscall.Handle, creation, exit, kernel, user *fileTime) uintptr {
+	ok, _, _ := procGetProcessTimes.Call(
+		uintptr(handle),
+		uintptr(unsafe.Pointer(creation)),
+		uintptr(unsafe.Pointer(exit)),
+		uintptr(unsafe.Pointer(kernel)),
+		uintptr(unsafe.Pointer(user)),
+	)
+	return ok
+}
+
+// fileTime mirrors the Windows FILETIME structure (100ns units since 1601).
+type fileTime struct {
+	LowDateTime  uint32
+	HighDateTime uint32
+}
+
+// seconds converts a FILETIME value to seconds.
+func (f fileTime) seconds() float64 {
+	return float64(uint64(f.HighDateTime)<<32|uint64(f.LowDateTime)) / 1e7
+}
+
+// CPUSeconds returns the process CPU time (user+kernel) in seconds. It is read
+// from GetProcessTimes, which advances every clock tick, unlike the runtime's
+// /cpu/classes/* counters that only move when a GC cycle completes.
+func CPUSeconds() (float64, bool) {
+	handle, err := getCurrentProcess()
+	if err != nil {
+		return 0, false
+	}
+	var creation, exit, kernel, user fileTime
+	if getProcessTimes(handle, &creation, &exit, &kernel, &user) == 0 {
+		return 0, false
+	}
+	return kernel.seconds() + user.seconds(), true
+}
 
 // processMemoryCounters mirrors PROCESS_MEMORY_COUNTERS from psapi.h.
 type processMemoryCounters struct {

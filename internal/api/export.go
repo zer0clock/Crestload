@@ -6,7 +6,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
+
+	"gostress/internal/model"
+	gostressreport "gostress/internal/report"
 )
 
 func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
@@ -28,6 +32,10 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := writeZipFile(zw, "report.json", reportJSON); err != nil {
 		s.log.Error("write zip report", "run_id", id, "error", err)
+		return
+	}
+	if err := writeZipFile(zw, "report.html", gostressreport.HTML(report)); err != nil {
+		s.log.Error("write report.html", "run_id", id, "error", err)
 		return
 	}
 
@@ -83,6 +91,75 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	thresholdHeader := []string{"metric", "scope", "name", "stat", "op", "value", "actual", "passed", "aborted", "reason"}
+	thresholdRows := make([][]string, 0, len(report.Thresholds))
+	for _, item := range report.Thresholds {
+		thresholdRows = append(thresholdRows, []string{
+			item.Metric(), item.Scope, item.Name, item.Stat, item.Op,
+			f64(item.Value), f64(item.Actual), strconv.FormatBool(item.Passed),
+			strconv.FormatBool(item.Aborted), item.Reason,
+		})
+	}
+	if err := writeZipCSV(zw, "thresholds.csv", thresholdHeader, thresholdRows); err != nil {
+		s.log.Error("write thresholds.csv", "error", err)
+		return
+	}
+	junit := gostressreport.JUnit(report)
+	if err := writeZipFile(zw, "report.junit.xml", junit); err != nil {
+		s.log.Error("write report.junit.xml", "run_id", id, "error", err)
+		return
+	}
+
+	statusHeader := []string{"code", "count"}
+	statusRows := make([][]string, 0, len(report.StatusCodes))
+	for _, item := range report.StatusCodes {
+		statusRows = append(statusRows, []string{strconv.Itoa(item.Code), strconv.FormatInt(item.Count, 10)})
+	}
+	if err := writeZipCSV(zw, "status_codes.csv", statusHeader, statusRows); err != nil {
+		s.log.Error("write status_codes.csv", "error", err)
+		return
+	}
+
+	timingHeader := []string{"phase", "p95_ms", "avg_ms", "count"}
+	timingRows := make([][]string, 0, 5)
+	if breakdown := report.Latency.Breakdown; breakdown != nil {
+		phases := []struct {
+			name  string
+			phase model.TimingPhase
+		}{
+			{"dns", breakdown.DNS},
+			{"connect", breakdown.Connect},
+			{"tls", breakdown.TLS},
+			{"ttfb", breakdown.TTFB},
+			{"transfer", breakdown.Transfer},
+		}
+		for _, item := range phases {
+			timingRows = append(timingRows, []string{
+				item.name, f64(item.phase.P95MS), f64(item.phase.AvgMS), strconv.FormatInt(item.phase.Count, 10),
+			})
+		}
+	}
+	if err := writeZipCSV(zw, "timing.csv", timingHeader, timingRows); err != nil {
+		s.log.Error("write timing.csv", "error", err)
+		return
+	}
+
+	artifacts, err := s.opts.Manager.Artifacts(id)
+	if err != nil {
+		s.log.Warn("read artifacts", "run_id", id, "error", err)
+	}
+	names := make([]string, 0, len(artifacts))
+	for name := range artifacts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		if err := writeZipFile(zw, "artifacts/"+name, artifacts[name]); err != nil {
+			s.log.Error("write artifact", "run_id", id, "name", name, "error", err)
+			return
+		}
+	}
+
 	errHeader := []string{"class", "side", "message", "count", "sample", "first_seen", "last_seen"}
 	errRows := make([][]string, 0, len(report.Errors))
 	for _, item := range report.Errors {
@@ -102,8 +179,10 @@ func writeZipFile(zw *zip.Writer, name string, data []byte) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.Write(data)
-	return err
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return zw.Flush()
 }
 
 func writeZipCSV(zw *zip.Writer, name string, header []string, rows [][]string) error {
@@ -112,16 +191,15 @@ func writeZipCSV(zw *zip.Writer, name string, header []string, rows [][]string) 
 		return err
 	}
 	cw := csv.NewWriter(f)
-	if err := cw.Write(header); err != nil {
-		return err
-	}
+	_ = cw.Write(header)
 	for _, row := range rows {
-		if err := cw.Write(row); err != nil {
-			return err
-		}
+		_ = cw.Write(row)
 	}
 	cw.Flush()
-	return cw.Error()
+	if err := cw.Error(); err != nil {
+		return err
+	}
+	return zw.Flush()
 }
 
 func f64(v float64) string {

@@ -34,7 +34,12 @@ func TestNewRuntimeValidation(t *testing.T) {
 		{"mysql nil", exec.Connection{Name: "x", Kind: exec.ProtocolMySQL}, "missing mysql config"},
 		{"ck nil", exec.Connection{Name: "x", Kind: exec.ProtocolClickHouse}, "missing clickhouse config"},
 		{"kafka nil", exec.Connection{Name: "x", Kind: exec.ProtocolKafka}, "missing kafka config"},
-		{"kind", exec.Connection{Name: "x", Kind: "redis"}, "unsupported connection kind"},
+		{"postgres nil", exec.Connection{Name: "x", Kind: exec.ProtocolPostgres}, "missing postgres config"},
+		{"redis nil", exec.Connection{Name: "x", Kind: exec.ProtocolRedis}, "missing redis config"},
+		{"grpc nil", exec.Connection{Name: "x", Kind: exec.ProtocolGRPC}, "missing grpc config"},
+		{"kind", exec.Connection{Name: "x", Kind: "amqp"}, "unsupported connection kind"},
+		{"mqtt nil", exec.Connection{Name: "x", Kind: exec.ProtocolMQTT}, "missing mqtt config"},
+		{"rocketmq nil", exec.Connection{Name: "x", Kind: exec.ProtocolRocketMQ}, "missing rocketmq config"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

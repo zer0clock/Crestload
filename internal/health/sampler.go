@@ -5,7 +5,12 @@ import (
 	"runtime/metrics"
 	"sort"
 	"time"
+
+	"gostress/internal/platform"
 )
+
+// processCPU is a seam so tests can feed a deterministic process CPU counter.
+var processCPU = platform.CPUSeconds
 
 // Runtime metric names required by the internal contract. They are read in one
 // batch per Sample call.
@@ -16,6 +21,13 @@ const (
 	metricSchedLatency = "/sched/latencies:seconds"
 	metricGoroutines   = "/sched/goroutines:goroutines"
 	metricHeapTotal    = "/memory/classes/total:bytes"
+
+	// The runtime only accumulates its CPU classes at GC boundaries, so they
+	// cannot drive a 1Hz CPU reading. These three are updated continuously and
+	// explain generator-side saturation when CPU is high.
+	metricGoroutinesCreated  = "/sched/goroutines-created:goroutines"
+	metricGoroutinesRunnable = "/sched/goroutines/runnable:goroutines"
+	metricMutexWait          = "/sync/mutex/wait/total:seconds"
 )
 
 // runtimeMetricNames lists the metrics read by readRuntimeMetrics. metrics.Read
@@ -27,17 +39,28 @@ var runtimeMetricNames = []string{
 	metricSchedLatency,
 	metricGoroutines,
 	metricHeapTotal,
+	metricGoroutinesCreated,
+	metricGoroutinesRunnable,
+	metricMutexWait,
 }
 
 // sampleReading is one raw runtime/metrics sample. CPU and GC values are
 // cumulative seconds since process start; sched is a cumulative histogram.
 type sampleReading struct {
-	cpuTotalSeconds float64
-	cpuIdleSeconds  float64
-	gcCPUSeconds    float64
-	goroutines      int64
-	heapBytes       uint64
-	sched           *metrics.Float64Histogram
+	// cpuSeconds is the process CPU time read from the OS. cpuOK is false on
+	// platforms without a process CPU source, in which case the CPU reading
+	// falls back to the GC-batched /cpu/classes counters.
+	cpuSeconds       float64
+	cpuOK            bool
+	cpuTotalSeconds  float64
+	cpuIdleSeconds   float64
+	gcCPUSeconds     float64
+	goroutines       int64
+	heapBytes        uint64
+	runnable         int64
+	created          int64
+	mutexWaitSeconds float64
+	sched            *metrics.Float64Histogram
 }
 
 // readRuntimeMetrics reads the required runtime/metrics values once.
@@ -81,8 +104,21 @@ func readRuntimeMetrics(now time.Time) sampleReading {
 			if sample.Value.Kind() == metrics.KindUint64 {
 				reading.heapBytes = sample.Value.Uint64()
 			}
+		case metricGoroutinesCreated:
+			if sample.Value.Kind() == metrics.KindUint64 {
+				reading.created = int64(sample.Value.Uint64())
+			}
+		case metricGoroutinesRunnable:
+			if sample.Value.Kind() == metrics.KindUint64 {
+				reading.runnable = int64(sample.Value.Uint64())
+			}
+		case metricMutexWait:
+			if sample.Value.Kind() == metrics.KindFloat64 {
+				reading.mutexWaitSeconds = sample.Value.Float64()
+			}
 		}
 	}
+	reading.cpuSeconds, reading.cpuOK = processCPU()
 	return reading
 }
 

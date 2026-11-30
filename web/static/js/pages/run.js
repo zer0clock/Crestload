@@ -16,7 +16,6 @@ import {
 import { ChartGroup, GaugeChart, LineChart } from '../chart.js';
 import {
   confirmDialog,
-  escapeHTML,
   html,
   mount,
   qs,
@@ -412,7 +411,7 @@ export function runPage(container, ctx) {
       ['terminal', script.name || snap.run_id, script.type ? fmtScriptType(script.type) : ''],
       ['clock', '开始 ' + fmtDateTime(snap.started_at), snap.finished_at ? '结束 ' + fmtDateTime(snap.finished_at) : ''],
       ['cpu', 'VU ' + fmtInt(config.users) + ' · 启动速率 ' + fmtNum(config.spawn_rate, 1) + '/s', ''],
-      ['network', fmtText(config.base_url, '脚本默认 base_url'), ''],
+      ['network', fmtText(config.base_url, '脚本默认 base_url') + ' · ws ' + fmtText(config.ws_base_url, '脚本内 ws URL'), ''],
     ];
     node.innerHTML = String(
       html`${meta.map(
@@ -583,7 +582,7 @@ export function runPage(container, ctx) {
       const dataDisk = (system && system.data_disk) || {};
       gaugeMeta.innerHTML = String(
         html`
-          <div class="gauge-meta-row"><span>挂载点</span><b title="${escapeHTML(fmtText(dataDisk.mount, ''))}">${fmtMount(dataDisk.mount)}</b></div>
+          <div class="gauge-meta-row"><span>挂载点</span><b title="${fmtText(dataDisk.mount, '')}">${fmtMount(dataDisk.mount)}</b></div>
           <div class="gauge-meta-row"><span>已用</span><b>${fmtMB(dataDisk.used_mb)}</b></div>
           <div class="gauge-meta-row"><span>剩余</span><b>${fmtMB(dataDisk.free_mb)}</b></div>`,
       );

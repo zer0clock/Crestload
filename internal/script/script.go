@@ -85,6 +85,9 @@ type Program struct {
 	totalWeight int
 	vuStart     starlark.Callable
 	vuStop      starlark.Callable
+	setup       starlark.Callable
+	teardown    starlark.Callable
+	summary     starlark.Callable
 
 	// globals keeps the (frozen) module environment reachable for as long as
 	// registered functions may run.
@@ -133,6 +136,15 @@ func Compile(source string, opts Options) (*Program, error) {
 	if reg.vuStop != nil {
 		reg.vuStop.Freeze()
 	}
+	if reg.setup != nil {
+		reg.setup.Freeze()
+	}
+	if reg.teardown != nil {
+		reg.teardown.Freeze()
+	}
+	if reg.summary != nil {
+		reg.summary.Freeze()
+	}
 	if total <= 0 {
 		return nil, &scriptError{
 			file: opts.Filename,
@@ -147,6 +159,9 @@ func Compile(source string, opts Options) (*Program, error) {
 		totalWeight: total,
 		vuStart:     reg.vuStart,
 		vuStop:      reg.vuStop,
+		setup:       reg.setup,
+		teardown:    reg.teardown,
+		summary:     reg.summary,
 		globals:     globals,
 		prints:      reg.prints,
 	}, nil

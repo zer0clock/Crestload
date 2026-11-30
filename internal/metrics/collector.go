@@ -9,8 +9,6 @@
 package metrics
 
 import (
-	"sort"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -39,12 +37,25 @@ const (
 	maxRealErrorClasses = maxErrorClasses - 1
 	// maxErrorSamples is how many example lines are kept per error class.
 	maxErrorSamples = 3
+	// maxSampleAttempts bounds how many times the sample capture lock is taken
+	// per class, so a storm of identical errors does not keep locking.
+	maxSampleAttempts = 8
 	// maxErrorMessageBytes truncates stored error messages (1KiB).
 	maxErrorMessageBytes = 1024
 	// maxMetricNameBytes truncates pathological metric names.
 	maxMetricNameBytes = 256
 	// maxWarningNotes bounds quality notes derived from internal warnings.
 	maxWarningNotes = 50
+
+	// classLocalSocket is the error class the engine assigns to local socket
+	// resource failures such as ephemeral port exhaustion (EADDRNOTAVAIL) and
+	// file descriptor exhaustion. It is counted separately because it means the
+	// generator, not the target, ran out of something.
+	classLocalSocket = "local_socket"
+
+	// reasonEphemeralPortExhaustion is the machine readable cause reported when
+	// local socket failures were observed during a run.
+	reasonEphemeralPortExhaustion = "ephemeral_port_exhaustion"
 )
 
 // Options configures a Collector. It mirrors the internal contract.
@@ -217,18 +228,6 @@ func (m *transactionMetric) stats(elapsedSeconds float64) model.TransactionStats
 	return stats
 }
 
-// errorKey identifies one sampled error class (class plus side).
-type errorKey struct {
-	class string
-	side  string
-}
-
-// errorAggregate holds the exported error stat plus up to three samples.
-type errorAggregate struct {
-	stat    model.ErrorStat
-	samples []string
-}
-
 // Collector aggregates all metrics for one run.
 type Collector struct {
 	runID       string
@@ -241,19 +240,45 @@ type Collector struct {
 	mu           sync.RWMutex
 	requests     map[string]*requestMetric
 	transactions map[string]*transactionMetric
-	errors       map[errorKey]*errorAggregate
-	errorKeys    []errorKey
-	overflowErr  *errorAggregate
-	users        model.UsersSnapshot
-	series       []model.SeriesPoint
-	warnings     []string
-	reqCardWarn  bool
-	txCardWarn   bool
-	lastGen      model.GeneratorSnapshot
-	lastTick     time.Time
-	hasTicked    bool
-	status       model.RunStatus
-	preflight    []model.PreflightWarning
+
+	// errorsMu guards the error map and its key order. RecordError only takes
+	// the write side when a class is first seen, so an error storm does not
+	// serialize on the collector lock.
+	errorsMu    sync.RWMutex
+	errors      map[errorKey]*errorAggregate
+	errorKeys   []errorKey
+	overflowErr *errorAggregate
+	users       model.UsersSnapshot
+	series      []model.SeriesPoint
+	warnings    []string
+	reqCardWarn bool
+	txCardWarn  bool
+	lastGen     model.GeneratorSnapshot
+	lastTick    time.Time
+	hasTicked   bool
+	status      model.RunStatus
+	preflight   []model.PreflightWarning
+
+	scheduled atomic.Int64
+	dropped   atomic.Int64
+	lagMu     sync.Mutex
+	lagHist   *hdrhistogram.Histogram
+	lagMaxUS  atomic.Int64
+
+	statusCodes [600]atomic.Int64
+	groupsMu    sync.Mutex
+	groups      map[string]*groupMetric
+	customMu    sync.Mutex
+	custom      map[string]*customMetric
+
+	timingMu  sync.Mutex
+	timing    [numTimingPhases]*hdrhistogram.Histogram
+	timingSum [numTimingPhases]atomic.Int64
+
+	localSocketErrors         atomic.Int64
+	intervalLocalSocketErrors atomic.Int64
+	shedIterations            atomic.Int64
+	intervalShedIterations    atomic.Int64
 
 	intervalReqSuccess   atomic.Int64
 	intervalReqTarget    atomic.Int64
@@ -284,6 +309,8 @@ func New(opts Options) *Collector {
 		requests:     make(map[string]*requestMetric),
 		transactions: make(map[string]*transactionMetric),
 		errors:       make(map[errorKey]*errorAggregate),
+		groups:       make(map[string]*groupMetric),
+		custom:       make(map[string]*customMetric),
 		status:       model.RunStatusRunning,
 	}
 }
@@ -417,71 +444,22 @@ func (c *Collector) addWarningLocked(message string) {
 	c.warnings = append(c.warnings, message)
 }
 
-// RecordError records one sampled error occurrence.
-//
-// class+side identify the error class (at most 50 classes are kept), message is
-// truncated to 1KiB and up to three sample lines per class are retained.
-func (c *Collector) RecordError(class, side, message, sample string) {
-	class = strings.TrimSpace(class)
-	if class == "" {
-		class = "unknown"
+// RecordShed counts iterations the generator deliberately delayed because it
+// had exhausted a local resource (ephemeral ports, file descriptors). The count
+// is surfaced so backoff stays visible instead of silently lowering load.
+func (c *Collector) RecordShed(n int64) {
+	if n <= 0 {
+		return
 	}
-	class = truncateUTF8(class, 64)
-	side = strings.TrimSpace(side)
-	if side == "" {
-		side = "generator"
-	}
-	side = truncateUTF8(side, 32)
-	message = truncateUTF8(strings.TrimSpace(message), maxErrorMessageBytes)
-	sample = truncateUTF8(sample, maxErrorMessageBytes)
-
-	now := time.Now()
-	key := errorKey{class: class, side: side}
-
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	agg := c.errors[key]
-	if agg == nil {
-		if len(c.errors) < maxRealErrorClasses {
-			agg = &errorAggregate{stat: model.ErrorStat{
-				Class:     class,
-				Side:      side,
-				Message:   message,
-				FirstSeen: now,
-			}}
-			c.errors[key] = agg
-			c.errorKeys = append(c.errorKeys, key)
-		} else {
-			if c.overflowErr == nil {
-				c.overflowErr = &errorAggregate{stat: model.ErrorStat{
-					Class:     otherMetricName,
-					Side:      "mixed",
-					Message:   "additional error classes suppressed (max " + itoa(maxErrorClasses) + ")",
-					FirstSeen: now,
-				}}
-			}
-			agg = c.overflowErr
-		}
-	}
-	agg.stat.Count++
-	agg.stat.LastSeen = now
-	if agg.stat.Message == "" && message != "" {
-		agg.stat.Message = message
-	}
-	if sample != "" && len(agg.samples) < maxErrorSamples {
-		duplicate := false
-		for _, existing := range agg.samples {
-			if existing == sample {
-				duplicate = true
-				break
-			}
-		}
-		if !duplicate {
-			agg.samples = append(agg.samples, sample)
-		}
-	}
+	c.shedIterations.Add(n)
+	c.intervalShedIterations.Add(n)
 }
+
+// ShedIterations returns how many iterations generator backoff delayed.
+func (c *Collector) ShedIterations() int64 { return c.shedIterations.Load() }
+
+// LocalSocketErrors returns how many local socket resource failures occurred.
+func (c *Collector) LocalSocketErrors() int64 { return c.localSocketErrors.Load() }
 
 // SetUsers stores the current VU population.
 func (c *Collector) SetUsers(users model.UsersSnapshot) {
@@ -505,343 +483,4 @@ func (c *Collector) SetPreflight(warnings []model.PreflightWarning) {
 	c.mu.Lock()
 	c.preflight = copied
 	c.mu.Unlock()
-}
-
-// Tick closes the current one-second interval, appends a series point and
-// returns it. gen is the latest generator health sample.
-func (c *Collector) Tick(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint {
-	reqSuccess := c.intervalReqSuccess.Swap(0)
-	reqTarget := c.intervalReqTarget.Swap(0)
-	reqGenerator := c.intervalReqGenerator.Swap(0)
-	txSuccess := c.intervalTxSuccess.Swap(0)
-	txTarget := c.intervalTxTarget.Swap(0)
-	c.intervalTxGenerator.Swap(0)
-
-	c.mu.RLock()
-	requests := make([]*requestMetric, 0, len(c.requests))
-	for _, m := range c.requests {
-		requests = append(requests, m)
-	}
-	transactions := make([]*transactionMetric, 0, len(c.transactions))
-	for _, m := range c.transactions {
-		transactions = append(transactions, m)
-	}
-	users := c.users.Active
-	lastTick, hasTicked := c.lastTick, c.hasTicked
-	c.mu.RUnlock()
-
-	var reqInterval *hdrhistogram.Histogram
-	for _, m := range requests {
-		m.latencyMu.Lock()
-		if m.interval != nil {
-			if reqInterval == nil {
-				reqInterval = newLatencyHistogram()
-			}
-			reqInterval.Merge(m.interval)
-			m.interval.Reset()
-		}
-		m.latencyMu.Unlock()
-	}
-	var txInterval *hdrhistogram.Histogram
-	for _, m := range transactions {
-		m.latencyMu.Lock()
-		if m.interval != nil {
-			if txInterval == nil {
-				txInterval = newLatencyHistogram()
-			}
-			txInterval.Merge(m.interval)
-			m.interval.Reset()
-		}
-		m.latencyMu.Unlock()
-	}
-
-	elapsedSeconds := now.Sub(c.startedAt).Seconds()
-	if elapsedSeconds < 0 {
-		elapsedSeconds = 0
-	}
-
-	dt := elapsedSeconds
-	if hasTicked {
-		dt = now.Sub(lastTick).Seconds()
-	}
-	if dt <= 0 {
-		dt = 0.001
-	}
-
-	point := model.SeriesPoint{
-		T:                int(elapsedSeconds),
-		QPS:              float64(reqSuccess+reqTarget) / dt,
-		QPSuccess:        float64(reqSuccess) / dt,
-		TPS:              float64(txSuccess+txTarget) / dt,
-		TPSSuccess:       float64(txSuccess) / dt,
-		TargetErrors:     reqTarget,
-		GeneratorErrors:  reqGenerator,
-		P95RequestMS:     usToMS(quantileUS(reqInterval, 0.95)),
-		P95TransactionMS: usToMS(quantileUS(txInterval, 0.95)),
-		Users:            users,
-		CPU:              gen.CPU,
-		GCCPU:            gen.GCCPU,
-		SchedP99MS:       gen.SchedP99MS,
-	}
-	if gen.System != nil {
-		sp := gen.System.ToPoint(0)
-		point.System = &sp
-	}
-
-	c.mu.Lock()
-	c.lastTick = now
-	c.hasTicked = true
-	c.lastGen = cloneGeneratorSnapshot(gen)
-	c.series = append(c.series, point)
-	if over := len(c.series) - c.seriesLimit; over > 0 {
-		copy(c.series, c.series[over:])
-		c.series = c.series[:c.seriesLimit]
-	}
-	c.mu.Unlock()
-	return point
-}
-
-// Snapshot returns an immutable snapshot. includeSeries limits series to the
-// most recent 600 points when false (API default) or all points when true.
-func (c *Collector) Snapshot(now time.Time, includeSeries bool) model.Snapshot {
-	return c.snapshot(now, includeSeries, false)
-}
-
-// FinalSnapshot uses the final elapsed duration and marks quality.
-func (c *Collector) FinalSnapshot(now time.Time) model.Snapshot {
-	return c.snapshot(now, true, true)
-}
-
-func (c *Collector) snapshot(now time.Time, includeSeries, final bool) model.Snapshot {
-	c.mu.RLock()
-	requests := make([]*requestMetric, 0, len(c.requests))
-	for _, m := range c.requests {
-		requests = append(requests, m)
-	}
-	transactions := make([]*transactionMetric, 0, len(c.transactions))
-	for _, m := range c.transactions {
-		transactions = append(transactions, m)
-	}
-	users := c.users
-	series := make([]model.SeriesPoint, len(c.series))
-	copy(series, c.series)
-	gen := cloneGeneratorSnapshot(c.lastGen)
-	warnings := append([]string(nil), c.warnings...)
-	status := c.status
-	preflight := append([]model.PreflightWarning(nil), c.preflight...)
-	errors := c.errorStatsLocked()
-	startedAt := c.startedAt
-	c.mu.RUnlock()
-
-	elapsed := now.Sub(startedAt)
-	if elapsed < 0 {
-		elapsed = 0
-	}
-	elapsedSeconds := elapsed.Seconds()
-
-	requestStats := make([]model.RequestStats, 0, len(requests))
-	var reqAggregate *hdrhistogram.Histogram
-	var (
-		reqLatencySumUS int64
-		reqMaxLatencyUS int64
-	)
-	var (
-		reqTotal     int64
-		reqSuccess   int64
-		reqTarget    int64
-		reqGenerator int64
-	)
-	for _, m := range requests {
-		stats := m.stats(elapsedSeconds)
-		requestStats = append(requestStats, stats)
-		reqTotal += stats.Total
-		reqSuccess += stats.Success
-		reqTarget += stats.TargetErrors
-		reqGenerator += stats.GeneratorErrors
-		reqLatencySumUS += m.latencySumUS.Load()
-		reqMaxLatencyUS = maxInt64(reqMaxLatencyUS, m.maxLatencyUS.Load())
-		m.latencyMu.Lock()
-		if m.cumulative != nil {
-			if reqAggregate == nil {
-				reqAggregate = newLatencyHistogram()
-			}
-			reqAggregate.Merge(m.cumulative)
-		}
-		m.latencyMu.Unlock()
-	}
-	sort.Slice(requestStats, func(i, j int) bool { return requestStats[i].Name < requestStats[j].Name })
-
-	transactionStats := make([]model.TransactionStats, 0, len(transactions))
-	var txAggregate *hdrhistogram.Histogram
-	var (
-		txLatencySumUS int64
-		txMaxLatencyUS int64
-	)
-	var (
-		txTotal     int64
-		txSuccess   int64
-		txTarget    int64
-		txGenerator int64
-	)
-	for _, m := range transactions {
-		stats := m.stats(elapsedSeconds)
-		transactionStats = append(transactionStats, stats)
-		txTotal += stats.Total
-		txSuccess += stats.Success
-		txTarget += stats.TargetErrors
-		txGenerator += stats.GeneratorErrors
-		txLatencySumUS += m.latencySumUS.Load()
-		txMaxLatencyUS = maxInt64(txMaxLatencyUS, m.maxLatencyUS.Load())
-		m.latencyMu.Lock()
-		if m.cumulative != nil {
-			if txAggregate == nil {
-				txAggregate = newLatencyHistogram()
-			}
-			txAggregate.Merge(m.cumulative)
-		}
-		m.latencyMu.Unlock()
-	}
-	sort.Slice(transactionStats, func(i, j int) bool { return transactionStats[i].Name < transactionStats[j].Name })
-
-	qpsRate := buildRate(reqTotal, reqSuccess, reqTarget, reqGenerator, elapsedSeconds, series,
-		func(p model.SeriesPoint) (float64, float64) { return p.QPS, p.QPSuccess })
-	tpsRate := buildRate(txTotal, txSuccess, txTarget, txGenerator, elapsedSeconds, series,
-		func(p model.SeriesPoint) (float64, float64) { return p.TPS, p.TPSSuccess })
-
-	latency := model.LatencySnapshot{
-		Request:     quantilesFromHistogram(reqAggregate, reqLatencySumUS, reqMaxLatencyUS),
-		Transaction: quantilesFromHistogram(txAggregate, txLatencySumUS, txMaxLatencyUS),
-	}
-
-	state := gen.State
-	if state == "" {
-		state = model.HealthOK
-	}
-	notes := append([]string(nil), warnings...)
-	hostCritical := gen.System != nil && gen.System.Health == model.HealthCritical
-	limited := state == model.HealthCritical || hostCritical
-	if limited && state == model.HealthCritical {
-		notes = append(notes, "generator health critical: measured throughput may understate target capacity")
-	}
-	if gen.System != nil {
-		for _, warning := range gen.System.Warnings {
-			notes = append(notes, "压测机资源警告: "+warning)
-		}
-		if hostCritical {
-			notes = append(notes, "压测机内存/磁盘资源 critical，结果可能受压测机资源影响")
-		}
-	}
-	quality := model.Quality{
-		GeneratorLimited: limited,
-		HealthState:      state,
-		Notes:            notes,
-	}
-
-	if !includeSeries && len(series) > snapshotSeriesWindow {
-		series = series[len(series)-snapshotSeriesWindow:]
-	}
-
-	snapshot := model.Snapshot{
-		RunID:          c.runID,
-		Name:           c.runName,
-		Status:         status,
-		StartedAt:      startedAt,
-		ElapsedSeconds: elapsedSeconds,
-		Config:         cloneRunConfig(c.config),
-		Script:         c.script,
-		Users:          users,
-		QPS:            qpsRate,
-		TPS:            tpsRate,
-		Latency:        latency,
-		Requests:       requestStats,
-		Transactions:   transactionStats,
-		Errors:         errors,
-		Generator:      gen,
-		Quality:        quality,
-		Preflight:      preflight,
-		Series:         series,
-	}
-	if final {
-		finished := now
-		snapshot.FinishedAt = &finished
-		if status.Active() {
-			snapshot.Status = model.RunStatusCompleted
-		}
-	}
-	return snapshot
-}
-
-// Series returns a copy of all retained series points.
-func (c *Collector) Series() []model.SeriesPoint {
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	out := make([]model.SeriesPoint, len(c.series))
-	copy(out, c.series)
-	return out
-}
-
-// errorStatsLocked builds sorted error stats. The collector mutex must be held
-// for reading.
-func (c *Collector) errorStatsLocked() []model.ErrorStat {
-	out := make([]model.ErrorStat, 0, len(c.errors)+1)
-	for _, key := range c.errorKeys {
-		agg := c.errors[key]
-		if agg == nil {
-			continue
-		}
-		stat := agg.stat
-		stat.Sample = strings.Join(agg.samples, "\n")
-		out = append(out, stat)
-	}
-	if c.overflowErr != nil {
-		stat := c.overflowErr.stat
-		stat.Sample = strings.Join(c.overflowErr.samples, "\n")
-		out = append(out, stat)
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Count != out[j].Count {
-			return out[i].Count > out[j].Count
-		}
-		if out[i].Class != out[j].Class {
-			return out[i].Class < out[j].Class
-		}
-		return out[i].Side < out[j].Side
-	})
-	if len(out) > maxErrorClasses {
-		out = out[:maxErrorClasses]
-	}
-	return out
-}
-
-// buildRate assembles a model.Rate. Current rates average the last ten complete
-// one-second buckets; averages use the actual elapsed run time.
-func buildRate(total, success, target, generator int64, elapsedSeconds float64, series []model.SeriesPoint, pick func(model.SeriesPoint) (float64, float64)) model.Rate {
-	rate := model.Rate{
-		Total:           total,
-		Success:         success,
-		TargetErrors:    target,
-		GeneratorErrors: generator,
-	}
-	if total > 0 {
-		rate.FailureRate = float64(target+generator) / float64(total)
-	}
-	if elapsedSeconds > 0 {
-		rate.Avg = float64(success+target) / elapsedSeconds
-		rate.SuccessAvg = float64(success) / elapsedSeconds
-	}
-	window := series
-	if len(window) > currentRateBuckets {
-		window = window[len(window)-currentRateBuckets:]
-	}
-	if len(window) > 0 {
-		var current, currentSuccess float64
-		for _, point := range window {
-			qps, qpsSuccess := pick(point)
-			current += qps
-			currentSuccess += qpsSuccess
-		}
-		rate.Current = current / float64(len(window))
-		rate.SuccessCurrent = currentSuccess / float64(len(window))
-	}
-	return rate
 }

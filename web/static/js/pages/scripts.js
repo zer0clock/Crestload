@@ -5,7 +5,6 @@ import { api, ApiError } from '../api.js';
 import {
   confirmDialog,
   downloadFile,
-  escapeHTML,
   html,
   mount,
   qs,
@@ -263,7 +262,7 @@ export function scriptsPage(container, ctx) {
     panel.innerHTML = String(
       html`
         <div class="editor-head">
-          <input type="text" class="editor-title-input" id="editor-name" maxlength="120" placeholder="脚本名称" value="${escapeHTML(draft.name)}" aria-label="脚本名称">
+          <input type="text" class="editor-title-input" id="editor-name" maxlength="120" placeholder="脚本名称" value="${draft.name}" aria-label="脚本名称">
           ${isNew
             ? html`<select id="editor-type" aria-label="脚本类型">
                 <option value="yaml" ${draft.type === 'yaml' ? 'selected' : ''}>YAML 场景</option>
@@ -281,7 +280,7 @@ export function scriptsPage(container, ctx) {
         </div>
         <div class="editor-wrap">
           <div class="editor-gutter" id="editor-gutter" aria-hidden="true"></div>
-          <textarea class="editor-input" id="editor-input" spellcheck="false" wrap="off" aria-label="脚本内容">${escapeHTML(draft.content)}</textarea>
+          <textarea class="editor-input" id="editor-input" spellcheck="false" wrap="off" aria-label="脚本内容"></textarea>
         </div>
         <div class="editor-status" id="editor-status"></div>
         <div id="editor-validation"></div>`,
@@ -295,6 +294,7 @@ export function scriptsPage(container, ctx) {
       status: qs('#editor-status', container),
       validationBox: qs('#editor-validation', container),
     };
+    editorEls.input.value = draft.content;
     bindEditor();
     refreshGutter();
     renderStatus();
@@ -392,7 +392,7 @@ export function scriptsPage(container, ctx) {
   function renderValidation() {
     if (validationError) {
       editorEls.validationBox.innerHTML = String(
-        html`<div class="editor-errors"><div class="editor-error-item">${escapeHTML(validationError)}</div></div>`,
+        html`<div class="editor-errors"><div class="editor-error-item">${validationError}</div></div>`,
       );
       return;
     }
@@ -424,7 +424,7 @@ export function scriptsPage(container, ctx) {
             (error) => html`
               <button type="button" class="editor-error-item" data-line="${error.line || 0}" data-column="${error.column || 0}">
                 <span class="editor-error-line">${error.line ? '第 ' + error.line + ' 行' + (error.column ? ':' + error.column : '') : '错误'}</span>
-                <span>${escapeHTML(error.message || '校验失败')}</span>
+                <span>${error.message || '校验失败'}</span>
               </button>`,
           )}
         </div>`;
@@ -432,7 +432,7 @@ export function scriptsPage(container, ctx) {
     if (warnings.length > 0) {
       body = html`
         ${body}
-        <ul class="note-list">${warnings.map((warning) => html`<li>${escapeHTML(warning)}</li>`)}</ul>`;
+        <ul class="note-list">${warnings.map((warning) => html`<li>${warning}</li>`)}</ul>`;
     }
     editorEls.validationBox.innerHTML = String(body);
     editorEls.validationBox.querySelectorAll('[data-line]').forEach((button) => {

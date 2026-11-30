@@ -9,6 +9,11 @@ import {
   initialRunFormValues,
   parseHeadersText,
   parseKeyValueLines,
+  parseStagesText,
+  parseThresholdsText,
+  buildProfile,
+  PROFILE_EXECUTORS,
+  THRESHOLD_SCOPES,
   randomSeed,
   validateRunForm,
 } from '../static/js/config-form.js';
@@ -122,6 +127,7 @@ test('validateRunForm accepts a valid minimal form', () => {
     scriptId: 's1',
     name: 'smoke',
     baseUrl: 'http://127.0.0.1:8080',
+    wsBaseUrl: 'ws://127.0.0.1:8080',
     users: 100,
     spawnRate: '10',
     durationSeconds: '60',
@@ -141,6 +147,7 @@ test('validateRunForm reports every scalar validation failure', () => {
     scriptId: '',
     name: 'x'.repeat(RUN_LIMITS.nameMax + 1),
     baseUrl: 'ftp://example.com',
+    wsBaseUrl: 'ftp://example.com',
     users: 'many',
     spawnRate: 0,
     durationSeconds: -1,
@@ -152,6 +159,7 @@ test('validateRunForm reports every scalar validation failure', () => {
   assert.ok(errors.includes('请选择要运行的脚本'));
   assert.ok(errors.includes('运行名称最多 ' + RUN_LIMITS.nameMax + ' 个字符'));
   assert.ok(errors.includes('base_url 必须以 http:// 或 https:// 开头'));
+  assert.ok(errors.includes('ws_base_url 必须以 ws:// 或 wss:// 开头'));
   assert.ok(errors.includes('users 必须是整数'));
   assert.ok(errors.includes('duration_seconds 必须在 0 到 ' + RUN_LIMITS.durationMax + ' 之间（0 表示手动停止）'));
   assert.ok(errors.some((message) => message.startsWith('HTTP timeout')));
@@ -168,6 +176,21 @@ test('validateRunForm validates ranges and base_url edge cases', () => {
   assert.ok(validateRunForm({ scriptId: 's', users: 1, spawnRate: 1, durationSeconds: RUN_LIMITS.durationMax + 1, timeoutMs: 1000, connectTimeoutMs: 1000 }).some((m) => m.startsWith('duration_seconds')));
   assert.ok(validateRunForm({ scriptId: 's', users: 1, spawnRate: 1, durationSeconds: 1, timeoutMs: 1000, connectTimeoutMs: 1000, baseUrl: 'http://' }).length > 0);
   assert.ok(validateRunForm({ scriptId: 's', users: 1, spawnRate: 1, durationSeconds: 1, timeoutMs: 1000, connectTimeoutMs: 1000, baseUrl: 'mailto:a@b' }).includes('base_url 必须以 http:// 或 https:// 开头'));
+});
+
+test('validateRunForm validates ws_base_url', () => {
+  const base = { scriptId: 's', users: 1, spawnRate: 1, durationSeconds: 1, timeoutMs: 1000, connectTimeoutMs: 1000 };
+  assert.deepEqual(validateRunForm(Object.assign({}, base, { wsBaseUrl: 'ws://127.0.0.1:8080' })), []);
+  assert.deepEqual(validateRunForm(Object.assign({}, base, { wsBaseUrl: 'wss://example.test/' })), []);
+  assert.ok(validateRunForm(Object.assign({}, base, { wsBaseUrl: 'not a url' })).includes('ws_base_url 不是合法 URL'));
+  assert.ok(validateRunForm(Object.assign({}, base, { wsBaseUrl: 'ws://' })).includes('ws_base_url 不是合法 URL'));
+  assert.ok(validateRunForm(Object.assign({}, base, { wsBaseUrl: 'http://127.0.0.1:8080' })).includes('ws_base_url 必须以 ws:// 或 wss:// 开头'));
+  const mailtoErrors = validateRunForm(Object.assign({}, base, { wsBaseUrl: 'mailto:a@b' }));
+  assert.ok(mailtoErrors.includes('ws_base_url 必须以 ws:// 或 wss:// 开头'));
+  assert.ok(mailtoErrors.includes('ws_base_url 必须包含主机名'));
+  for (const value of ['ws://127.0.0.1:8080/ws', 'ws://127.0.0.1:8080?x=1', 'ws://127.0.0.1:8080#f']) {
+    assert.ok(validateRunForm(Object.assign({}, base, { wsBaseUrl: value })).includes('ws_base_url 只支持 ws(s)://host:port，不能带 path/query/fragment'));
+  }
 });
 
 test('validateRunForm validates think time and variables limits', () => {
@@ -194,6 +217,7 @@ test('buildRunConfig converts valid form values into the API payload', () => {
     name: ' smoke ',
     scriptId: ' s1 ',
     baseUrl: ' http://127.0.0.1:8080 ',
+    wsBaseUrl: ' ws://127.0.0.1:8080 ',
     users: '10',
     spawnRate: '2.5',
     durationSeconds: '30',
@@ -227,6 +251,7 @@ test('buildRunConfig converts valid form values into the API payload', () => {
     },
     name: 'smoke',
     base_url: 'http://127.0.0.1:8080',
+    ws_base_url: 'ws://127.0.0.1:8080',
     think_time_ms: { min_ms: 10, max_ms: 20 },
     variables: { host: 'example.com' },
     seed: 42,
@@ -258,6 +283,7 @@ test('buildRunConfig still returns defaults and errors for invalid input', () =>
   assert.equal(config.http.max_conns_per_host, 0);
   assert.equal(Object.prototype.hasOwnProperty.call(config, 'name'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(config, 'base_url'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(config, 'ws_base_url'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(config, 'think_time_ms'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(config, 'headers'), false);
   assert.equal(Object.prototype.hasOwnProperty.call(config, 'variables'), false);
@@ -298,4 +324,158 @@ test('randomSeed returns a positive integer string', () => {
   const value = Number(randomSeed());
   assert.ok(Number.isInteger(value));
   assert.ok(value >= 1 && value <= 0x7ffffffe);
+});
+
+test('parseThresholdsText parses global and scoped assertions', () => {
+  const result = parseThresholdsText([
+    '# comment',
+    '',
+    'latency_request_p95 < 300',
+    'failure_rate <= 0.01 abort',
+    'qps >= 100',
+    'tps > 50',
+    'request:login.p99 < 500',
+    'transaction:checkout.avg <= 250 abort',
+    'group:api.p95 > 100',
+    'custom:orders.p50 >= 1',
+  ].join('\n'));
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.thresholds.length, 8);
+  assert.deepEqual(result.thresholds[0], { stat: 'latency_request_p95', op: 'lt', value: 300 });
+  assert.deepEqual(result.thresholds[1], { stat: 'failure_rate', op: 'lte', value: 0.01, abort_on_fail: true });
+  assert.deepEqual(result.thresholds[2], { stat: 'qps', op: 'gte', value: 100 });
+  assert.deepEqual(result.thresholds[3], { stat: 'tps', op: 'gt', value: 50 });
+  assert.deepEqual(result.thresholds[4], { scope: 'request', name: 'login', stat: 'p99', op: 'lt', value: 500 });
+  assert.equal(result.thresholds[5].scope, 'transaction');
+  assert.equal(result.thresholds[5].abort_on_fail, true);
+  assert.equal(result.thresholds[6].scope, 'group');
+  assert.equal(result.thresholds[7].scope, 'custom');
+  assert.deepEqual(parseThresholdsText('').thresholds, []);
+  assert.deepEqual(parseThresholdsText(null).errors, []);
+});
+
+test('parseThresholdsText rejects malformed lines', () => {
+  const cases = [
+    ['latency_request_p95', '格式应为'],
+    ['latency_request_p95 < 1 2 3', '格式应为'],
+    ['latency_request_p95 != 1', '不支持的操作符'],
+    ['latency_request_p95 < abc', '阈值必须是数字'],
+    ['name.without.scope < 1', '作用域'],
+    ['bad:name.p95 < 1', '不支持的作用域'],
+    ['request:.p95 < 1', '必须带指标名称'],
+    ['request:login.bad < 1', '不支持的统计量'],
+    ['nonsense < 1', '不支持的统计量'],
+    ['qps < 1 nope', '末尾只能是 abort'],
+  ];
+  for (const [line, want] of cases) {
+    const result = parseThresholdsText(line);
+    assert.equal(result.thresholds.length, 0, line);
+    assert.ok(result.errors.some((message) => message.includes(want)), line + ' -> ' + result.errors.join(';'));
+  }
+  const many = Array.from({ length: 51 }, () => 'qps < 1').join('\n');
+  const overflow = parseThresholdsText(many);
+  assert.equal(overflow.thresholds.length, 0);
+  assert.ok(overflow.errors.some((message) => message.includes('最多 50')));
+});
+
+test('parseStagesText parses and validates stages', () => {
+  const parsed = parseStagesText('5,60\n# note\n10 120\n0,30');
+  assert.deepEqual(parsed.errors, []);
+  assert.deepEqual(parsed.stages, [
+    { target: 5, duration_seconds: 60 },
+    { target: 10, duration_seconds: 120 },
+    { target: 0, duration_seconds: 30 },
+  ]);
+  const bad = [
+    ['1', '格式应为'],
+    ['1,2,3', '格式应为'],
+    ['x,10', 'target 必须是'],
+    ['-1,10', 'target 必须是'],
+    ['1000001,10', 'target 必须是'],
+    ['1,x', 'duration_seconds 必须是'],
+    ['1,0', 'duration_seconds 必须是'],
+    ['1,14401', 'duration_seconds 必须是'],
+  ];
+  for (const [line, want] of bad) {
+    const result = parseStagesText(line);
+    assert.equal(result.stages.length, 0, line);
+    assert.ok(result.errors.some((message) => message.includes(want)), line);
+  }
+});
+
+test('buildProfile builds closed and open models', () => {
+  assert.deepEqual(buildProfile({}), { profile: undefined, errors: [] });
+  const closed = buildProfile({ executor: 'ramping-vus', stagesText: '5,60\n20,120', gracefulStopSeconds: '10' });
+  assert.deepEqual(closed.errors, []);
+  assert.deepEqual(closed.profile, {
+    executor: 'ramping-vus',
+    stages: [{ target: 5, duration_seconds: 60 }, { target: 20, duration_seconds: 120 }],
+    graceful_stop_seconds: 10,
+  });
+  const open = buildProfile({ executor: 'constant-arrival-rate', stagesText: '100,60', preAllocatedVUs: '10' });
+  assert.deepEqual(open.errors, []);
+  assert.deepEqual(open.profile, {
+    executor: 'constant-arrival-rate',
+    stages: [{ target: 100, duration_seconds: 60 }],
+    pre_allocated_vus: 10,
+  });
+  assert.ok(PROFILE_EXECUTORS.includes('ramping-arrival-rate'));
+  assert.ok(THRESHOLD_SCOPES.includes('group'));
+});
+
+test('buildProfile rejects invalid configurations', () => {
+  const cases = [
+    [{ executor: 'nope', stagesText: '1,10' }, '不支持的执行器'],
+    [{ executor: 'ramping-vus' }, '至少需要一个阶段'],
+    [{ executor: 'ramping-vus', stagesText: '1,14401' }, 'duration_seconds'],
+    [{ executor: 'ramping-vus', stagesText: '1,14400\n1,1' }, '总时长'],
+    [{ executor: 'constant-vus', stagesText: '1,10\n2,10' }, '只允许一个阶段'],
+    [{ executor: 'ramping-vus', stagesText: '1.5,10' }, '整数 VU 数'],
+    [{ executor: 'constant-arrival-rate', stagesText: '100,10' }, 'pre_allocated_vus'],
+    [{ executor: 'constant-arrival-rate', stagesText: '100,10', preAllocatedVUs: 'x' }, 'pre_allocated_vus'],
+    [{ executor: 'ramping-vus', stagesText: '1,10', preAllocatedVUs: '5' }, '只适用于到达率模型'],
+    [{ executor: 'ramping-vus', stagesText: '1,10', gracefulStopSeconds: 'x' }, 'graceful_stop_seconds'],
+    [{ executor: 'ramping-vus', stagesText: '1,10', gracefulStopSeconds: '4000' }, 'graceful_stop_seconds'],
+  ];
+  for (const [input, want] of cases) {
+    const result = buildProfile(input);
+    assert.ok(result.errors.some((message) => message.includes(want)), JSON.stringify(input) + ' -> ' + result.errors.join(';'));
+  }
+});
+
+test('validateRunForm and buildRunConfig include thresholds and profile', () => {
+  const values = Object.assign({}, RUN_FORM_DEFAULTS, {
+    scriptId: 'scr_1',
+    thresholdsText: 'latency_request_p95 < 300',
+    executor: 'ramsing-vus',
+    stagesText: '1,10',
+    warmupSeconds: 'x',
+  });
+  const errors = validateRunForm(values);
+  assert.ok(errors.some((message) => message.includes('不支持的执行器')));
+  assert.ok(errors.some((message) => message.includes('warmup_seconds')));
+
+  const okValues = Object.assign({}, RUN_FORM_DEFAULTS, {
+    scriptId: 'scr_1',
+    thresholdsText: 'latency_request_p95 < 300\nrequest:login.p95 < 500 abort',
+    executor: 'ramping-vus',
+    stagesText: '5,60\n10,60',
+    gracefulStopSeconds: '5',
+    warmupSeconds: '10',
+  });
+  assert.deepEqual(validateRunForm(okValues), []);
+  const built = buildRunConfig(okValues);
+  assert.deepEqual(built.errors, []);
+  assert.equal(built.config.thresholds.length, 2);
+  assert.deepEqual(built.config.thresholds[0], { stat: 'latency_request_p95', op: 'lt', value: 300 });
+  assert.equal(built.config.profile.executor, 'ramping-vus');
+  assert.equal(built.config.profile.graceful_stop_seconds, 5);
+  assert.equal(built.config.warmup_seconds, 10);
+
+  const legacy = buildRunConfig(Object.assign({}, RUN_FORM_DEFAULTS, { scriptId: 'scr_1' }));
+  assert.equal(legacy.config.thresholds, undefined);
+  assert.equal(legacy.config.profile, undefined);
+  assert.equal(legacy.config.warmup_seconds, undefined);
+  const badWarmup = Object.assign({}, RUN_FORM_DEFAULTS, { scriptId: 'scr_1', warmupSeconds: '20000' });
+  assert.ok(validateRunForm(badWarmup).some((message) => message.includes('warmup_seconds')));
 });

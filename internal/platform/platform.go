@@ -11,6 +11,9 @@ type Limits struct {
 	// MaxOpenFiles is the soft limit for file descriptors/handles. Zero means
 	// the platform does not expose (or does not enforce) a per-process limit.
 	MaxOpenFiles int
+	// Container reports whether the process appears to run inside a container,
+	// where bridge networking adds NAT and conntrack to every connection.
+	Container bool
 	// Detail carries human readable context such as the concrete port range
 	// and where the values came from.
 	Detail map[string]string

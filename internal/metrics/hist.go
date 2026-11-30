@@ -43,12 +43,13 @@ func quantilesFromHistogram(histogram *hdrhistogram.Histogram, sumUS, maxUS int6
 		return model.Quantiles{}
 	}
 	return model.Quantiles{
-		P50MS: usToMS(quantileUS(histogram, 0.50)),
-		P90MS: usToMS(quantileUS(histogram, 0.90)),
-		P95MS: usToMS(quantileUS(histogram, 0.95)),
-		P99MS: usToMS(quantileUS(histogram, 0.99)),
-		MaxMS: usToMS(maxUS),
-		AvgMS: usToMS(sumUS) / float64(count),
-		Count: count,
+		P50MS:  usToMS(quantileUS(histogram, 0.50)),
+		P90MS:  usToMS(quantileUS(histogram, 0.90)),
+		P95MS:  usToMS(quantileUS(histogram, 0.95)),
+		P99MS:  usToMS(quantileUS(histogram, 0.99)),
+		P999MS: usToMS(quantileUS(histogram, 0.999)),
+		MaxMS:  usToMS(maxUS),
+		AvgMS:  usToMS(sumUS) / float64(count),
+		Count:  count,
 	}
 }

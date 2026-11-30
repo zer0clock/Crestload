@@ -10,11 +10,13 @@ import (
 
 type baseURLRuntime struct{ requires bool }
 
-func (r baseURLRuntime) Info() model.ScriptInfo           { return model.ScriptInfo{} }
-func (r baseURLRuntime) Summary() model.ValidationSummary { return model.ValidationSummary{} }
-func (r baseURLRuntime) Content() string                  { return "" }
-func (r baseURLRuntime) BaseURL() string                  { return "" }
-func (r baseURLRuntime) RequiresBaseURL() bool            { return r.requires }
+func (r baseURLRuntime) Info() model.ScriptInfo                    { return model.ScriptInfo{} }
+func (r baseURLRuntime) Summary() model.ValidationSummary          { return model.ValidationSummary{} }
+func (r baseURLRuntime) Content() string                           { return "" }
+func (r baseURLRuntime) BaseURL() string                           { return "" }
+func (r baseURLRuntime) RequiresBaseURL() bool                     { return r.requires }
+func (r baseURLRuntime) Thresholds() []model.Threshold             { return nil }
+func (x baseURLRuntime) RenderSummary() (map[string]string, error) { return nil, nil }
 func (r baseURLRuntime) NewFactory(model.RunConfig, string) (engine.Factory, error) {
 	return nil, nil
 }

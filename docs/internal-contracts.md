@@ -74,7 +74,7 @@ func Environment() model.Environment
   0.10 / crit 0.20; sched P99 warn 2ms / crit 10ms. State ok/warn/critical.
 - Keep up to 100 HealthEvents, record only state changes and critical entries.
 - Preflight warnings: data dir writable, connection budget from platform, DNS
-  resolve of base_url host (3s), resource info. Warnings only, never block.
+  resolve of base_url and ws_base_url hosts (3s each), resource info. Warnings only, never block.
 - Environment(): hostname, OS, arch, CPUs, Go version, gostress version via
   internal/version, started_at = now, limits map from platform.
 - Health may import platform, model, version.

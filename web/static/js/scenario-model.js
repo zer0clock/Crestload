@@ -369,6 +369,26 @@ export function addTransactionStep(model, transactionIndex, endpointName) {
   transaction.steps.push({ endpoint: endpointName });
 }
 
+export function insertTransactionStep(model, transactionIndex, stepIndex, endpointName) {
+  const transaction = model.transactions[transactionIndex];
+  if (!transaction || !endpointName) return -1;
+  const index = Math.max(0, Math.min(Number(stepIndex), transaction.steps.length));
+  transaction.steps.splice(index, 0, { endpoint: endpointName });
+  return index;
+}
+
+export function moveTransactionStepTo(model, fromTransactionIndex, fromStepIndex, toTransactionIndex, toStepIndex) {
+  const from = model.transactions[fromTransactionIndex];
+  const to = model.transactions[toTransactionIndex];
+  if (!from || !to || !from.steps[fromStepIndex]) return false;
+  const target = Math.max(0, Math.min(Number(toStepIndex), to.steps.length));
+  if (from === to && fromStepIndex === target) return false;
+  const [step] = from.steps.splice(fromStepIndex, 1);
+  const adjusted = from === to && fromStepIndex < target ? target - 1 : target;
+  to.steps.splice(adjusted, 0, step);
+  return true;
+}
+
 export function removeTransactionStep(model, transactionIndex, stepIndex) {
   const transaction = model.transactions[transactionIndex];
   if (!transaction) return;

@@ -43,16 +43,43 @@ Types come from `internal/model/types.go`:
 | POST | /runs/{id}/stop | `{"ok":true}` |
 | POST | /runs/{id}/abort | `{"ok":true}` |
 | GET | /runs/{id}/report | Report |
-| GET | /runs/{id}/export.zip | application/zip |
+| GET | /runs/{id}/report.html | 自包含 HTML 报告（text/html） |
+| GET | /runs/{id}/export.zip | application/zip（report.json/html/junit + requests/transactions/series/errors/thresholds/status_codes/timing CSV） |
 | DELETE | /runs/{id} | `{"ok":true}` |
 
-RunConfig fields (JSON): script_id, name, base_url, users, spawn_rate,
+RunConfig fields (JSON): script_id, name, base_url, ws_base_url, users, spawn_rate,
 duration_seconds, think_time_ms{min_ms,max_ms}, http{timeout_ms,
 connect_timeout_ms,max_conns_per_host,follow_redirects,http2,
-tls_insecure_skip_verify,headers}, variables, seed, health.
+tls_insecure_skip_verify,headers}, variables, seed, health, thresholds[],
+profile{executor,stages[{target,duration_seconds}],graceful_stop_seconds,pre_allocated_vus},
+warmup_seconds, http.disable_timing, http.disable_compression, http.proxy_url,
+http.ca_file, http.cert_file, http.key_file, http.dns_ttl_ms, http.host_header,
+base_urls[{url,weight}], target_metrics{url,interval_seconds,timeout_ms,headers,queries[]}.
+报告新增 `target_metrics{samples[],summary[],errors,last_error}`（可选字段，旧客户端可忽略）。
+
+The profile selects the load model; when omitted the legacy users/spawn_rate/
+duration shorthand maps to an equivalent ramping-vus profile (see
+[负载模型](load-model.md)).
+
+Threshold fields: scope (""|request|transaction|group|custom), name, stat,
+op (lt|lte|gt|gte), value, abort_on_fail, delay_abort_eval_seconds. See
+[阈值与 CI 门禁](thresholds.md).
 
 Snapshot/Report fields: see internal/model/types.go. Reports add
-`environment` and `script_content`.
+`environment` and `script_content`. Recent diagnostic sections (all optional,
+absent on older reports): `scheduled_iterations`, `dropped_iterations`,
+`iteration_lag{p99_ms,max_ms,count}`, `status_codes[{code,count}]`,
+`latency.breakdown{dns,connect,tls,ttfb,transfer}`, `validity{ok,reasons[]}`,
+`steady{from_seconds,points,qps,tps,p95_request_ms,target_errors,generator_errors}`,
+`thresholds[]`, `threshold_aborted`.
+
+### Report schema
+
+Reports carry `schema_version` (`model.ReportSchemaVersion`, currently 2).
+Every field added since v1 is optional: readers must accept older documents and
+must not assume new fields exist. v1 reports have no `thresholds`/`validity`/
+`capacity`/`status_codes`; clients render them as absent, not as zero values.
+Writers may add fields but never rename or repurpose an existing one.
 
 ## SSE
 
@@ -69,6 +96,9 @@ data: {"status":"completed"}
 event: warning
 data: {"level":"warn","code":"generator_limited","message":"..."}
 
+event: threshold
+data: {"type":"threshold","run_id":"...","thresholds":[{"stat":"qps","actual":12,"passed":false,...}],"message":"threshold failed: qps"}
+
 event: done
 data: {"run_id":"...","status":"completed"}
 
@@ -83,9 +113,15 @@ reconnects and fetches `GET /runs/{id}?series=600`.
 
 - `GET /` and any non-/api path serve `web/static/index.html`.
 - Hash routing in the frontend: `#/`, `#/scenario`, `#/scenario/new`, `#/scenario/{id}`,
-  `#/scripts`, `#/scripts/{id}`, `#/runs/{id}`, `#/history`, `#/report/{id}`.
+  `#/scripts`, `#/scripts/new`, `#/scripts/{id}`, `#/runs/{id}`, `#/history`, `#/host`,
+  `#/report/{id}`, `#/compare/{a}/{b}`. `#/{section}/new` 由 `#/{section}/{id}` 路由解析（`id='new'`）。
 - No external CDN/resources; everything is embedded.
 
+
+## Metrics
+
+`GET /metrics`（根路径，非 /api）输出 Prometheus 文本格式；指标与标签见
+[可观测性输出](observability.md)。
 
 ## Host monitoring (v1.1)
 

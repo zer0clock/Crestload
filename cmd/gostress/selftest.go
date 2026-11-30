@@ -165,7 +165,7 @@ flows:
 	if runErr != nil {
 		report.Status = model.RunStatusFailed
 	}
-	finalReport := model.Report{SchemaVersion: 1, Environment: hostEnvironment(host), Snapshot: report}
+	finalReport := model.Report{SchemaVersion: model.ReportSchemaVersion, Environment: hostEnvironment(host), Snapshot: report}
 	if *asJSON {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")

@@ -28,6 +28,7 @@ type fakeHost struct {
 	auto       []autoTxn
 	scriptErrs []scriptErrRecord
 	logs       []string
+	custom     []customRecord
 
 	activeTxns  int
 	startedTxns int
@@ -49,6 +50,12 @@ type autoTxn struct {
 	started time.Time
 	outcome model.Outcome
 	elapsed time.Duration
+}
+
+type customRecord struct {
+	name  string
+	kind  string
+	value float64
 }
 
 type scriptErrRecord struct {
@@ -126,6 +133,18 @@ func (h *fakeHost) TransactionsStarted() int {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	return h.startedTxns
+}
+
+func (h *fakeHost) RecordCustom(name, kind string, value float64) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.custom = append(h.custom, customRecord{name: name, kind: kind, value: value})
+}
+
+func (h *fakeHost) customRecords() []customRecord {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return append([]customRecord(nil), h.custom...)
 }
 
 func (h *fakeHost) RecordScriptError(_ context.Context, class string, err error) {

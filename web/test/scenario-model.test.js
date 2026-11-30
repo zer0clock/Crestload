@@ -17,8 +17,10 @@ import {
   exportFilename,
   findConnection,
   findEndpoint,
+  insertTransactionStep,
   kindOf,
   moveTransactionStep,
+  moveTransactionStepTo,
   normalizeScenario,
   parseScenario,
   protocolOf,
@@ -300,4 +302,23 @@ test('normalize repairs non-object nested maps and arrays', () => {
   assert.deepEqual(model.endpoints[1].http.expect, {});
   renameEndpoint({}, 'a', 'b');
   removeConnection({}, 'c');
+});
+
+test('drag helpers insert and move steps with bounds', () => {
+  const model = createDefaultScenario();
+  addTransaction(model);
+  model.transactions[1].steps = [{ endpoint: 'health' }];
+  assert.equal(insertTransactionStep(model, 0, 0, 'health'), 0);
+  assert.equal(model.transactions[0].steps.length, 2);
+  assert.equal(insertTransactionStep(model, 0, 99, 'health'), 2);
+  assert.equal(insertTransactionStep(model, 99, 0, 'health'), -1);
+  assert.equal(insertTransactionStep(model, 0, 0, ''), -1);
+  assert.equal(moveTransactionStepTo(model, 0, 0, 1, 0), true);
+  assert.equal(model.transactions[1].steps[0].endpoint, 'health');
+  assert.equal(model.transactions[0].steps.length, 2);
+  assert.equal(moveTransactionStepTo(model, 2, 0, 0, 0), false);
+  assert.equal(moveTransactionStepTo(model, 0, 99, 0, 0), false);
+  assert.equal(moveTransactionStepTo(model, 0, 0, 0, 0), false);
+  assert.equal(moveTransactionStepTo(model, 0, 1, 0, 0), true);
+  assert.equal(moveTransactionStepTo(model, 0, 0, 0, 99), true);
 });
