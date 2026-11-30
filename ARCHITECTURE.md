@@ -107,7 +107,7 @@ flowchart TB
 - 错误：API 统一 {error:{code,message}}；CLI 返回明确错误；热路径不记录日志/JSON/错误文本。
 - 请求热路径：engine 每请求只做计数/直方图，不加锁、不开 channel、不做 JSON。
   错误聚合只碰原子量，消息与样本仅在首次出现时加锁（`internal/metrics/errors.go`）。
-- 生成端自伤保护：`internal/engine/shed.go` 只在**本地资源**类失败（`local_socket`，含 EMFILE）连续 3 次后
+- 生成端自伤保护：`internal/engine/shed.go` 只在**本地资源**类失败（`local_socket` 或协议操作前缀加 `_local_socket`，含 EMFILE）连续 3 次后
   关闭闸门并退避 200ms×2^n（上限 2s，±20% 抖动），成功即复位；被延迟的迭代记入 `shed_iterations`，
   不允许静默改变负载语义。目标侧错误（超时、拒绝）**不**触发退避。
 

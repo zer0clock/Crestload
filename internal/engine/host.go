@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -14,7 +13,6 @@ import (
 	"gostress/internal/exec"
 	"gostress/internal/model"
 	"gostress/internal/scenario"
-	"gostress/internal/version"
 )
 
 const defaultMaxBodyBytes = 4 << 20
@@ -110,11 +108,7 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 	reqCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	var body io.Reader
-	if len(req.Body) > 0 {
-		body = bytes.NewReader(req.Body)
-	}
-	httpReq, err := http.NewRequestWithContext(reqCtx, req.Method, req.URL, body)
+	httpReq, err := wireRequest(reqCtx, req)
 	if err != nil {
 		h.recordError("scenario", model.OutcomeTargetError, err.Error(), "")
 		res.Err = err
@@ -122,11 +116,8 @@ func (h *vuHost) Do(ctx context.Context, req *exec.HTTPRequest) *exec.HTTPRespon
 		res.Outcome = model.OutcomeTargetError
 		return res
 	}
-	for k, v := range req.Headers {
-		httpReq.Header.Set(k, v)
-	}
-	if httpReq.Header.Get("User-Agent") == "" {
-		httpReq.Header.Set("User-Agent", "gostress/"+version.Version)
+	if req.Prepared != nil && len(h.cookies) > 0 {
+		httpReq.Header = httpReq.Header.Clone()
 	}
 	h.applyCookies(httpReq)
 	if override := h.eng.cfg.RunConfig.HTTP.HostHeader; override != "" {

@@ -107,7 +107,7 @@ data/
 ### 2. 大量平台相关 connection refused / 本地端口耗尽
 
 - 报告 errors[].side=target 的 connection refused 多是目标端 accept 失败（目标线程/backlog 不足）；
-- 报告 errors[].side=generator 或 class=local_socket 才是压测机本地端口/句柄耗尽。
+- 压测机本地端口、句柄或缓冲区耗尽时，错误归入 `generator`。HTTP 的 `local_socket` 与 WS 的 `ws_dial_local_socket` 均计入本地资源错误并触发现有退避规则。
 - 单机单目标连接上限受临时端口影响（Linux 默认 28,232 个；Windows 默认 16,384）。
 - **关键：真正耗尽端口的是 churn，不是并发数。** 目标开始超时后，每条被放弃的连接在 TIME_WAIT
   占用本地端口 60 秒，所以需求约等于 `users × 60 / timeout`，而不是 `users`。

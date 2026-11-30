@@ -340,3 +340,7 @@ RocketMQ 消费模型、场景构建器 datasets 编辑、服务端 compare API�
 | W3 回归对照 | 通过 | 修复前 `run_20261129_224720_5a4e4bfe67` 的 136651 次 `ws_dial_conn_refused` 消失；本地 loadtest 混合压测 `http-ping 1983 / http-json 1983 / http-echo 657 / ws-echo 2029 / ws-fixed 620`，errors=0。 |
 | W4 部署 | 通过 | 镜像 `gostress:dev` 经 `Dockerfile.prebuilt` 重建，容器 healthy，healthz `{"ok":true}`，UI 资源含 `f-ws-base-url`/`ws_base_url`；数据卷与历史报告保留。 |
 | W5 门禁 | 通过 | go test/race/vet/gofmt、check.ps1、harness 全部 PASS；Go 100%、UI 四维 100%。 |
+
+## 单机 HTTP + WS 效率（2026-12-01）
+
+500 VU 三对健康 A/B 达到成功 QPS/核至少 +5%、RSS 和请求 p95 增幅至多 5%、零错误的验收条件。错误分类回归同时断言 HTTP 与 WS 合计 18,736 次、分项计数与目标超时归属。测量窗口与故障恢复数据见[性能基准](benchmarks.md)。

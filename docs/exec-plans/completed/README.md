@@ -2,6 +2,8 @@
 
 完成并验证过的计划归档于此。最近归档：
 
+- [2026-12-01 单机 HTTP 与 WebSocket 效率](2026-11-30-http-ws-efficiency.md) — 500 VU 三对对照每核成功吞吐提高 6.19%，补齐 WS 本地错误退避与计数。
+
 - [2026-11-30 压测机容量：5000 并发下的生成端自保与主机调优](2026-11-30-load-generator-capacity.md) — 可控复现确认端口耗尽后 98.44% CPU 在内核 `syscall.connect`（约 20ms/次失败）；预检按常驻 socket+churn 计费、shed 风暴窗/10s 上限/释放空闲连接、`--pprof-contention`；应用 sysctl（64,512 端口/tw_reuse=1）后 5000 VU × 602s：生成端错误 0、local_socket 0、shed 0、均值 1.00 核、validity=true；门禁与覆盖率全绿。
 
 - [2026-11-30 生成端瓶颈：可诊断性与自伤修复](2026-11-30-generator-bottleneck.md) — CPU 口径改用 OS 进程计数器（修复 0/1 交替使 CPU 永不触发 generator_limited）、端口预算按 churn×TIME_WAIT 建模、`local_socket` 计数与 `generator_reasons`、失败退避闸门、错误聚合去锁、`--pprof`；check.ps1（含 -race）+ harness 7/7 通过，全部改动包 100% 覆盖；实测 2000 VU 复现场景 CPU 0.06–0.23 连续；服务器 59k QPS 稳态 `cpu_cores`=2.84、`mutex_wait_ms`=29.9，说明锁成本不在请求热路径（TD-036）。

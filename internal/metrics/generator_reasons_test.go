@@ -135,3 +135,29 @@ func TestNormalizeErrorLabel(t *testing.T) {
 		})
 	}
 }
+
+func TestProtocolLocalSocketHistory(t *testing.T) {
+	c, start := newTestCollector(t)
+	for range 17761 {
+		c.RecordError("ws_dial_local_socket", "generator", "port", "")
+	}
+	for range 975 {
+		c.RecordError("local_socket", "generator", "port", "")
+	}
+	c.RecordError("ws_dial_timeout", "target", "timeout", "")
+	p := c.Tick(start.Add(time.Second), model.GeneratorSnapshot{})
+	if c.LocalSocketErrors() != 18736 || p.LocalSocketErrors != 18736 {
+		t.Fatalf("total=%d interval=%d", c.LocalSocketErrors(), p.LocalSocketErrors)
+	}
+	want := map[string]int64{"generator/ws_dial_local_socket": 17761, "generator/local_socket": 975, "target/ws_dial_timeout": 1}
+	details := c.Snapshot(start.Add(time.Second), false).Errors
+	if len(details) != len(want) {
+		t.Fatalf("error classes = %+v", details)
+	}
+	for _, detail := range details {
+		if detail.Count != want[detail.Side+"/"+detail.Class] {
+			t.Fatalf("error detail = %+v", detail)
+		}
+	}
+
+}

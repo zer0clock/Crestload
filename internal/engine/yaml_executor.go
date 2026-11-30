@@ -34,11 +34,14 @@ func (f *YAMLFactory) NewVU(vuID int, host exec.Host) (Executor, error) {
 }
 
 type yamlExecutor struct {
-	factory     *YAMLFactory
-	host        exec.Host
-	rnd         *rand.Rand
-	cumulative  []int
-	totalWeight int
+	waitTimer      *time.Timer
+	wsRequests     map[*scenario.ProtocolStep]cachedWSRequest
+	staticRequests map[*scenario.RequestStep]*exec.HTTPRequest
+	factory        *YAMLFactory
+	host           exec.Host
+	rnd            *rand.Rand
+	cumulative     []int
+	totalWeight    int
 }
 
 func (x *yamlExecutor) Start(context.Context) error {
@@ -160,65 +163,6 @@ func (x *yamlExecutor) execStep(ctx context.Context, st scenario.Step) (model.Ou
 	}
 }
 
-func (x *yamlExecutor) execRequest(ctx context.Context, step *scenario.RequestStep) (model.Outcome, error) {
-	rawURL, err := step.URL.Render(x.renderCtx())
-	if err != nil {
-		x.host.RecordScriptError(ctx, "scenario", fmt.Errorf("request %q url: %w", step.Name, err))
-		return model.OutcomeTargetError, err
-	}
-	headers := make(map[string]string, len(x.factory.cfg.HTTP.Headers)+len(x.factory.scn.Headers)+len(step.Headers))
-	for k, v := range x.factory.cfg.HTTP.Headers {
-		headers[k] = v
-	}
-	if err := x.renderHeaders(headers, x.factory.scn.Headers); err != nil {
-		x.host.RecordScriptError(ctx, "scenario", fmt.Errorf("request %q default headers: %w", step.Name, err))
-		return model.OutcomeTargetError, err
-	}
-	if err := x.renderHeaders(headers, step.Headers); err != nil {
-		x.host.RecordScriptError(ctx, "scenario", fmt.Errorf("request %q headers: %w", step.Name, err))
-		return model.OutcomeTargetError, err
-	}
-	var body []byte
-	if step.Body != nil {
-		s, err := step.Body.Render(x.renderCtx())
-		if err != nil {
-			x.host.RecordScriptError(ctx, "scenario", fmt.Errorf("request %q body: %w", step.Name, err))
-			return model.OutcomeTargetError, err
-		}
-		body = []byte(s)
-	}
-	capture := len(step.Extractors) > 0 || len(step.Assertions) > 0
-	var check func(*exec.HTTPResponse) error
-	if capture {
-		check = func(resp *exec.HTTPResponse) error {
-			return step.Check(resp, x.host.Vars())
-		}
-	}
-	baseURL := x.host.BaseURL()
-	if baseURL == "" {
-		baseURL = x.factory.baseURL
-	}
-	resp := x.host.Do(ctx, &exec.HTTPRequest{
-		Method:         step.Method,
-		URL:            resolveURL(baseURL, rawURL),
-		Name:           step.Name,
-		Headers:        headers,
-		Body:           body,
-		Timeout:        step.Timeout,
-		CaptureBody:    capture,
-		ExpectedStatus: step.ExpectedStatus,
-		Check:          check,
-	})
-	if resp.Outcome == model.OutcomeSuccess {
-		return model.OutcomeSuccess, nil
-	}
-	msg := fmt.Sprintf("%s %s failed", step.Method, rawURL)
-	if resp.Err != nil {
-		msg = fmt.Sprintf("%s: %v", step.Name, resp.Err)
-	}
-	return resp.Outcome, fmt.Errorf("%s", msg)
-}
-
 func (x *yamlExecutor) execTransaction(ctx context.Context, step *scenario.TransactionStep) (model.Outcome, error) {
 	if err := x.host.BeginTransaction(ctx, step.Name); err != nil {
 		x.host.RecordScriptError(ctx, "scenario", err)
@@ -263,7 +207,7 @@ func (x *yamlExecutor) wait(ctx context.Context, w scenario.Wait) error {
 	if max > min {
 		d += time.Duration(x.rnd.Int63n(int64(max - min + 1)))
 	}
-	return sleepCtx(ctx, d)
+	return x.sleepCtx(ctx, d)
 }
 
 func (x *yamlExecutor) sleep(ctx context.Context, min, max time.Duration) error {
@@ -274,19 +218,23 @@ func (x *yamlExecutor) sleep(ctx context.Context, min, max time.Duration) error 
 	if max > min {
 		d += time.Duration(x.rnd.Int63n(int64(max - min + 1)))
 	}
-	return sleepCtx(ctx, d)
+	return x.sleepCtx(ctx, d)
 }
 
-func sleepCtx(ctx context.Context, d time.Duration) error {
+func (x *yamlExecutor) sleepCtx(ctx context.Context, d time.Duration) error {
 	if d <= 0 {
 		return ctx.Err()
 	}
-	t := time.NewTimer(d)
-	defer t.Stop()
+	if x.waitTimer == nil {
+		x.waitTimer = time.NewTimer(d)
+	} else {
+		x.waitTimer.Reset(d)
+	}
 	select {
 	case <-ctx.Done():
+		x.waitTimer.Stop()
 		return ctx.Err()
-	case <-t.C:
+	case <-x.waitTimer.C:
 		return nil
 	}
 }

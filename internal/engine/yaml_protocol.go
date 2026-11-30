@@ -78,45 +78,6 @@ func (x *yamlExecutor) execProtocol(ctx context.Context, step *scenario.Protocol
 	return resp.Outcome, fmt.Errorf("%s", msg)
 }
 
-func (x *yamlExecutor) buildWebSocket(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
-	ws := step.WebSocket
-	if ws == nil {
-		return fmt.Errorf("endpoint %q: missing websocket definition", step.Name)
-	}
-	rawURL, err := ws.URL.Render(x.renderCtx())
-	if err != nil {
-		return x.scriptError(ctx, step.Name, "url", err)
-	}
-	resolvedURL, err := resolveWSURL(x.factory.wsBaseURL, rawURL)
-	if err != nil {
-		return x.scriptError(ctx, step.Name, "url", err)
-	}
-	headers := make(map[string]string, len(ws.Headers))
-	if err := x.renderHeaders(headers, ws.Headers); err != nil {
-		return x.scriptError(ctx, step.Name, "headers", err)
-	}
-	op := &exec.WebSocketRequest{
-		URL: resolvedURL, Headers: headers, SendType: ws.SendType,
-		ExpectReply: ws.ExpectReply, Reuse: ws.Reuse,
-	}
-	if ws.Send != nil {
-		payload, err := ws.Send.Render(x.renderCtx())
-		if err != nil {
-			return x.scriptError(ctx, step.Name, "send", err)
-		}
-		op.Send = true
-		op.Payload = []byte(payload)
-	}
-	for _, assertion := range step.Assertions {
-		if assertion.Kind == scenario.AssertBodyContains {
-			op.ExpectContains = assertion.Value
-			break
-		}
-	}
-	req.WebSocket = op
-	return nil
-}
-
 func (x *yamlExecutor) buildSQL(ctx context.Context, req *exec.ProtocolRequest, step *scenario.ProtocolStep) error {
 	sql := step.SQL
 	if sql == nil {

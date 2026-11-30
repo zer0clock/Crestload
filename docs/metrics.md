@@ -397,7 +397,7 @@ add_task("task", task)
 - **CPU 不再来自 `/cpu/classes/*`**。Go 只在 GC 结束时累计这些计数，1Hz 采样会得到 0 与 1 交替，
   且 `escalationSamples=3` 使 CPU 永远无法触发 critical。现在用 OS 进程计数器（Linux `getrusage`、
   Windows `GetProcessTimes`），`/cpu/classes/*` 只保留给 `gc_cpu`，且仅在确有 GC 批次时刷新。
-- `local_socket` 单独计数：它说明**压测机**缺资源，而不是目标拒绝服务。出现时
+- 生成端的 `local_socket` 及带协议操作前缀的本地资源错误共用计数，错误明细保留原分类。出现时
   `quality.generator_reasons` 与 `validity.reasons` 会同时标记本次容量结论不可用。
 - 旧报告没有这些字段，读取端必须按「缺省为 0 / 无原因」处理。
 

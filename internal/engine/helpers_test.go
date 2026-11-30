@@ -163,12 +163,12 @@ func TestMiscHelpers(t *testing.T) {
 	}
 	_ = io.Discard
 
-	if err := sleepCtx(context.Background(), 0); err != nil {
+	if err := new(yamlExecutor).sleepCtx(context.Background(), 0); err != nil {
 		t.Fatalf("zero sleep: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := sleepCtx(ctx, time.Second); err == nil {
+	if err := new(yamlExecutor).sleepCtx(ctx, time.Second); err == nil {
 		t.Fatal("expected canceled sleep error")
 	}
 	if err := (&yamlExecutor{}).sleep(ctx, 0, 0); err == nil {

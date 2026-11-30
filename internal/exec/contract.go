@@ -30,6 +30,9 @@ func Group(ctx context.Context) string {
 
 // HTTPRequest is a fully rendered request ready to execute.
 type HTTPRequest struct {
+	// Prepared is an immutable net/http prototype for a literal YAML request.
+	// Its GetBody, when present, is created by net/http for a bytes.Reader.
+	Prepared       *http.Request
 	Method         string
 	URL            string
 	Name           string // metric name; empty derives from method+path

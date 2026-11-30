@@ -167,6 +167,8 @@ type RocketMQRequest struct {
 
 // WebSocketRequest is one rendered WebSocket operation.
 type WebSocketRequest struct {
+	// OmitTypeHeader is set when the caller only consumes the frame body.
+	OmitTypeHeader bool
 	URL            string
 	Headers        map[string]string
 	SendType       string // text|binary

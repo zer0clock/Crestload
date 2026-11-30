@@ -14,7 +14,7 @@ import (
 const (
 	// ClassLocalSocket covers failures where the generator itself ran out of a
 	// local resource (ephemeral ports, file descriptors, socket buffers).
-	ClassLocalSocket = "local_socket"
+	ClassLocalSocket = model.LocalSocketClass
 	// ClassTimeout covers a deadline that expired before the response completed.
 	ClassTimeout = "timeout"
 )

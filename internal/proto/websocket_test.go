@@ -65,6 +65,11 @@ func TestWebSocketEcho(t *testing.T) {
 	if resp.BytesIn != 4 || resp.BytesOut != 4 {
 		t.Fatalf("bytes = %d/%d", resp.BytesIn, resp.BytesOut)
 	}
+	req.WebSocket.OmitTypeHeader = true
+	resp = vu.Do(context.Background(), req)
+	if resp.Outcome != model.OutcomeSuccess || string(resp.Body) != "ping" || resp.BytesIn != 4 || resp.Header != nil {
+		t.Fatalf("body-only echo = %+v", resp)
+	}
 }
 
 func TestWebSocketBinaryAndReceiveOnly(t *testing.T) {

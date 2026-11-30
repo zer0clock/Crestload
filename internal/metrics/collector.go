@@ -47,12 +47,6 @@ const (
 	// maxWarningNotes bounds quality notes derived from internal warnings.
 	maxWarningNotes = 50
 
-	// classLocalSocket is the error class the engine assigns to local socket
-	// resource failures such as ephemeral port exhaustion (EADDRNOTAVAIL) and
-	// file descriptor exhaustion. It is counted separately because it means the
-	// generator, not the target, ran out of something.
-	classLocalSocket = "local_socket"
-
 	// reasonEphemeralPortExhaustion is the machine readable cause reported when
 	// local socket failures were observed during a run.
 	reasonEphemeralPortExhaustion = "ephemeral_port_exhaustion"

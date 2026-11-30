@@ -16,7 +16,7 @@
 | health | A | Go 100%；阈值/状态机/失败路径 | 无 |
 | hostmon | A | Go 100%；fake reader/差分/阈值/错误路径 | Windows load N/A（预期） |
 | store | A | Go 100%；原子写/损坏/分页/恢复 | 无 |
-| engine | A | Go 100%；网络传输（gzip/代理/CA/mTLS/DNS/多目标）+ VU 调度（stage 增减/退坡/graceful）/开环发放/dropped/lag、事务/取消/错误、协议资源清理 | 无 |
+| engine | A | 单进程 HTTP + WS 三对性能回归见[每核吞吐基准](benchmarks.md)； Go 100%；网络传输（gzip/代理/CA/mTLS/DNS/多目标）+ VU 调度（stage 增减/退坡/graceful）/开环发放/dropped/lag、事务/取消/错误、协议资源清理 | 无 |
 | targetmetrics | A | Go 100%；Prometheus HTTP API（vector 求和/错误矩阵/采样上限）、control 采样循环与报告接线 | 真实 Prometheus 集成靠运维环境验证 |
 | proto | A | Go 100%；RocketMQ（produce/consume）、MQTT（3.1.1 publish/subscribe）、gRPC（反射/本地 proto、metadata、状态码）、PostgreSQL（sqlmock）、Redis（RESP 假服务）、MySQL/ClickHouse/WS/Kafka，生命周期/取消/错误 | 真实外部服务集成靠 env 门控 |
 | scenario v2 | A | Go 100%；v2 编译/连接解析/协议字段/限制/错误路径 | 无 |

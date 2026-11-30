@@ -23,9 +23,10 @@ type YAMLFactory struct {
 	connections map[string]exec.Connection
 	datasets    []*dataset.Pool
 
-	once     sync.Once
-	protocol *proto.Runtime
-	protoErr error
+	literalHTTP sync.Map // staticHTTPKey to immutable *exec.HTTPRequest, shared across VUs
+	once        sync.Once
+	protocol    *proto.Runtime
+	protoErr    error
 }
 
 // NewYAMLFactory creates a factory without protocol connections. It exists for

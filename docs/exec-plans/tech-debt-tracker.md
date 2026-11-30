@@ -44,3 +44,5 @@
 | TD-040 | 压测机为笔记本 i7-12650H（PL1=45W），持续压测下 P 核 3.8→3.2 GHz，同一负载 QPS 漂移 ±20%；所有绝对 QPS 结论需带误差带 | medium | A/B 对比若不在同一功耗状态会得出错误结论（上一轮 173k vs 本轮 148k） | 固定“连续跑 2 跑取稳态”或记录 `/proc/cpuinfo` 频率作为运行元数据；长期改用固定频率服务器 |
 | TD-041 | JMeter 用第三方插件（net.luminis.jmeter:jmeter-websocket-samplers 1.2.10）提供 WebSocket 采样器，且插件每线程只缓存 1 条 WS 连接 | low | JMeter 的每 VU 连接数（1）少于 gostress/Locust（3），低并发 CPU 对比会偏向 JMeter；官方 JMeter 无 WebSocket 采样器 | 若要严格对齐连接数，可用 JMeter 分布式/自定义 Java Sampler；报告中已显式标注该差异 |
 | TD-042 | JMeter 10000 并发（20 JVM / 10000 平台线程）在 16 线程单机上无法按 45 s 计划收敛：实跑 105.7 s、仅 30% 样本落在预期窗口、采样器最大间隔 11.9 s | low | 10000 档 JMeter 数据不可直接横比；需要分布式 JMeter 才能测该量级 | 报告已标注为“不稳定”；如需该档结论，用多台 slave |
+| TD-043 | 本地资源不足触发运行级退避，健康的复用连接也会暂停 | medium | WS 句柄上限 120 时成功 QPS 从 5,520 降到 0，解除上限后达稳态 90% 用时 4s | 若需要在资源耗尽时维持存量会话，按相同故障窗口验证仅对新拨号退避，比较恢复曲线与 CPU。见[基准](../benchmarks.md) |
+| TD-044 | WS 成功路径中，reuse=false 的连接未进入 VU 缓存，也没有显式关闭 | medium | 单次连接模式可能累积句柄；本次复用连接基准未覆盖 | 增加 non-reuse echo 靶机测试，断言每轮成功响应后服务端能观察到客户端关闭，测量 FD 水位。 |

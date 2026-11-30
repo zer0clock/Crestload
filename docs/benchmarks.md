@@ -154,3 +154,33 @@ gostress 的 7 倍）；10000 VU 需要 20 个 JVM、峰值 10.5 GB，45 s 计�
 
 完整表格、拐点口径与复现见 [瓶颈拐点分析](reports/2026-11-30-bottleneck-knee-analysis.md)，
 数据见 [summary.csv](reports/assets/three-way-fine/summary.csv)。
+## 单进程 HTTP + WebSocket 每核吞吐（2026-12-01）
+
+通过 Motty 在 192.0.2.123（i7-12650H，16 线程）比较同一工具链构建的 2016f7b 与优化版。单个生成进程使用同机独立回环靶机，运行仓库的 [HTTP + WS 混合脚本](reports/assets/three-way/gostress.yaml)。固定单个目标端口、500 VU、spawn 500/s、seed 117、每轮 24 秒。两版都使用 `--no-http-trace`，六轮按旧新、新旧、旧新排列。每轮取第 6–21 秒的 16 个完整样本，按成功请求数除以同窗口进程 CPU 秒数计算效率。RSS 和请求 p95 列取这些逐秒指标的均值。
+
+| 版本 | 成功 QPS | 生成端核数 | 成功 QPS/核 | 平均 RSS（MiB） | 请求 p95（ms） |
+|---|---:|---:|---:|---:|---:|
+| 2016f7b | 41,008 | 1.764 | 23,245 | 74.61 | 0.1587 |
+| 优化版 | 41,000 | 1.661 | 24,684 | 76.35 | 0.1535 |
+
+六轮均完成，目标端和生成端错误均为 0。三对每核吞吐分别提高 6.14%、6.36%、6.09%，合并提高 6.19%。进程 RSS 增加 2.32%，请求 p95 下降 3.23%。保留脚本原有思考时间时，收益主要体现为同吞吐下的 CPU 节省。容量回归可用 `--no-http-trace`，定位 DNS、建连、TLS 或首字节耗时时使用默认分段计时。该开关在另一组独立短测中节省约 3.28% CPU。
+
+旧版健康负载的 alloc_space 采样中，HTTP renderHeaders 累计约 75.5 MiB，time.NewTimer 累计约 53.5 MiB。本机 `go test ./internal/engine -run '^$' -bench BenchmarkRequestBuild -benchmem` 的请求构建结果为 HTTP 712→112 B/op（7→1 alloc/op），静态 WS 416→48 B/op（6→1 alloc/op）。微基准使用 stub host，只涵盖 YAML 请求构建。
+
+服务器目录 `/tmp/gostress-eff-g6nryii0/` 保存 bench.py、validated.log、fault-validated.log 和每轮的 report.json。基线和优化版 Linux 二进制的 SHA-256 前缀分别为 `3575033d54bb`、`c6d9c77dd3cd`。
+
+### WS 本地句柄耗尽与恢复
+
+同一回环 WS echo 靶机，单进程 500 VU，spawn 100/s，事务等待 10–30 ms，运行 35 秒。只降低测试进程的 RLIMIT_NOFILE 软限至 120，第 12 秒恢复。故障窗口取第 6–11 秒，恢复参照为第 27–33 秒平均成功 QPS；恢复时间以首次达到该值的 90% 计。每版各跑一轮。
+
+| 指标 | 2016f7b | 优化版 |
+|---|---:|---:|
+| 故障窗口成功 QPS | 5,520 | 0 |
+| 故障窗口 CPU 核数 | 1.068 | 0.0034 |
+| 全程生成端错误 | 166,869 | 152 |
+| 其中进入本地资源错误计数 | 0 | 152 |
+| 退避迭代次数 | 0 | 760 |
+| 解除限制后的恢复时间 | 1 s | 4 s |
+| 恢复窗口成功 QPS | 24,294 | 24,306 |
+
+现有全局退避也会暂缓仍能收发消息的 VU。此次 CPU 降幅同时来自少做失败重连与少发成功请求。该实验注入的是进程句柄耗尽；现场临时端口耗尽的恢复时间还取决于连接释放速度。

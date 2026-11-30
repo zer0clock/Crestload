@@ -119,7 +119,7 @@ func (c *Collector) RecordError(class, side, message, sample string) {
 	agg := c.errorAggregateFor(errorKey{class: class, side: side})
 	agg.record(time.Now(), message, sample)
 
-	if class == classLocalSocket {
+	if side == "generator" && model.IsLocalSocketClass(class) {
 		c.localSocketErrors.Add(1)
 		c.intervalLocalSocketErrors.Add(1)
 	}

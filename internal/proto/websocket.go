@@ -43,7 +43,8 @@ func (v *VU) doWebSocket(ctx context.Context, req *exec.ProtocolRequest) *exec.H
 		conn = v.ws[key]
 		v.mu.Unlock()
 	}
-	if conn == nil {
+	dialed := conn == nil
+	if dialed {
 		headers := http.Header{}
 		for k, value := range wsReq.Headers {
 			headers.Set(k, value)
@@ -74,7 +75,7 @@ func (v *VU) doWebSocket(ctx context.Context, req *exec.ProtocolRequest) *exec.H
 		}
 	}
 	store := func() {
-		if !wsReq.Reuse {
+		if !wsReq.Reuse || !dialed {
 			return
 		}
 		v.mu.Lock()
@@ -96,7 +97,6 @@ func (v *VU) doWebSocket(ctx context.Context, req *exec.ProtocolRequest) *exec.H
 	}
 	res := &exec.HTTPResponse{Elapsed: time.Since(start), BytesIn: 0, BytesOut: bytesOut, Outcome: model.OutcomeSuccess}
 	if wsReq.ExpectReply {
-		header := http.Header{}
 		for {
 			messageType, data, err := conn.conn.Read(ctx)
 			if err != nil {
@@ -107,12 +107,13 @@ func (v *VU) doWebSocket(ctx context.Context, req *exec.ProtocolRequest) *exec.H
 			if req.Capture {
 				res.Body = data
 			}
-			header.Set("X-WebSocket-Type", messageTypeName(messageType))
 			if wsReq.ExpectContains == "" || containsFold(string(data), wsReq.ExpectContains) {
+				if !wsReq.OmitTypeHeader {
+					res.Header = http.Header{"X-Websocket-Type": {messageTypeName(messageType)}}
+				}
 				break
 			}
 		}
-		res.Header = header
 	}
 	res.Elapsed = time.Since(start)
 	res.BytesIn = bytesIn

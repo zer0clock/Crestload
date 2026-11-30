@@ -6,7 +6,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/exec"
 	"gostress/internal/model"
 )
 
@@ -92,7 +91,7 @@ func (g *shedGate) record(outcome model.Outcome, class string) {
 		}
 		return
 	}
-	if class != exec.ClassLocalSocket {
+	if outcome != model.OutcomeGeneratorError || !model.IsLocalSocketClass(class) {
 		return
 	}
 	failures := g.failures.Add(1)

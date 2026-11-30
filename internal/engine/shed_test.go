@@ -277,3 +277,19 @@ func TestRecordShedWithoutRecorderSupport(t *testing.T) {
 	engine := &Engine{cfg: Config{Recorder: newFakeRecorder()}, shed: newShedGate()}
 	engine.recordShed(2) // must not panic when the recorder has no RecordShed
 }
+
+func TestProtocolShedGate(t *testing.T) {
+	gate, _ := fixedGate()
+	for range shedAfterFailures {
+		gate.record(model.OutcomeTargetError, "ws_dial_timeout")
+	}
+	if gate.wait(context.Background()) {
+		t.Fatal("target timeout closed gate")
+	}
+	for range shedAfterFailures {
+		gate.record(model.OutcomeGeneratorError, "ws_dial_local_socket")
+	}
+	if !gate.wait(context.Background()) {
+		t.Fatal("WS local errors failed to close gate")
+	}
+}
