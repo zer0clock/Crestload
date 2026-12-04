@@ -50,6 +50,7 @@
 - [性能基线](benchmarks.md)
 - [运维手册](operations.md)
 - [Docker 部署](docker.md) — 容器镜像、compose、数据卷、网络与指标口径
+- [发布说明 1.2.0](releases/2026-12-04-v1.2.0.md) — Windows 安装包、Linux systemd 部署与升级说明
 
 ## 技术参考
 
