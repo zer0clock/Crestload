@@ -1,7 +1,7 @@
 # 外部参考
 
 - project-harness：仓库根 project-harness/ 是本地 skill checkout（gitignore），非已安装 harness；
-  规范内容以 .agents/skills/ 与 docs/enforcement/ 为准。
+  规范内容以 docs/enforcement/ 为准。
 - gopsutil v4：https://github.com/shirou/gopsutil — 主机 CPU/内存/磁盘/网络/进程采集。
 - Apache ECharts 6.1.0：https://echarts.apache.org — 本地 vendor 于 web/static/vendor/echarts。
 - go.starlark.net：https://github.com/google/starlark-go — Starlark 运行时。

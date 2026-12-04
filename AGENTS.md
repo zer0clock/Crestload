@@ -36,7 +36,6 @@ metrics/health/hostmon 采集，store 持久化；API 以 REST/SSE 输出，web 
 - [可靠性](docs/RELIABILITY.md)
 - [安全](docs/SECURITY.md)
 - [强制检查](docs/enforcement/index.md)
-- [Playbook skills](.agents/skills/)
 
 ## 关键约定
 

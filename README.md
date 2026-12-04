@@ -311,8 +311,6 @@ examples/          YAML / Starlark 示例与演示服务 mockapi
 scripts/           构建、检查、E2E 与 harness 门禁
 deploy/            容器入口与主机 sysctl 配置
 docs/              使用手册、设计文档、执行计划与验证报告
-.agents/           仓库内 agent skills（评审、门禁、文档维护）
-.github/           CI 工作流
 ```
 
 ## 常见问题

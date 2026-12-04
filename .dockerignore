@@ -2,8 +2,6 @@
 # 其余目录（文档、示例、测试、构建产物、运行时数据）不进入镜像。
 
 .git
-.github
-.agents
 .harness
 .tmp
 output

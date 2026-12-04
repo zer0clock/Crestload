@@ -263,7 +263,7 @@ go vet ./...
   DESIGN/FRONTEND/PLANS/PRODUCT_SENSE/QUALITY_SCORE/RELIABILITY/SECURITY；旧 docs/architecture.md 保留为指针。
 - .harness.json：分层规则、文件大小、日志、文档、覆盖率、前端覆盖率与例外清单（当前空洞）。
 - scripts/harness/*.mjs：可独立运行的检查 + check-all 编排。
-- .agents/skills/：doc-garden、arch-check、harness-check、quality-check、plan-create、plan-complete、debt-log、review。
+- agent skills（doc-garden、arch-check、harness-check、quality-check、plan-create、plan-complete、debt-log、review）由维护者本地保留，不随仓库分发。
 - 仓库不启用 GitHub Actions（工作流文件已移除），门禁在本机执行。
 - package.json + pnpm-lock.yaml + web/test：jsdom + c8 Node 单元测试与覆盖率门禁。
 

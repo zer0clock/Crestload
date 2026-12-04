@@ -134,7 +134,9 @@ desktop.ini
 *.lnk
 
 # --- 本地 agent / 工具缓存 ---------------------------------------------------
-# .agents/ 是仓库的一部分（skills 随代码入库），这里只忽略各家 CLI 的本地状态。
+/.agents/
+
+# .agents/ 是维护者本地的 agent skills，不入库；这里同时忽略各家 CLI 的本地状态。
 .claude/
 .codex/
 .cursor/
