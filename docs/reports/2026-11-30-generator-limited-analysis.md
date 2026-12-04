@@ -7,7 +7,7 @@
 
 | 项 | 值 |
 |---|---|
-| 平台 | Linux 容器（hostname `container-host`），16 逻辑核，容器网段 172.19.0.2（bridge） |
+| 平台 | Linux 容器（16 逻辑核，bridge 网段） |
 | crestload | dev，go1.27.4 |
 | 负载 | users=10000，spawn_rate=100/s，duration=300s（实际 286s） |
 | 目标 | `http://192.0.2.107:8080`（开发机，与压测机不同机） |

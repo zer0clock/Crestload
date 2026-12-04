@@ -14,7 +14,7 @@
 
 - [x] Windows：`scripts/build-installer.ps1` + Inno Setup，产出 `dist/crestload.exe`（32 MB）与 `dist/Crestload-Setup-1.2.0.exe`（10.3 MB）；静默安装/运行/卸载已实测。
 - [x] Linux：`deploy/crestload.service`、`deploy/install-linux.sh`；README 与运维手册补充 systemd 部署。
-- [x] 服务器验证（192.0.2.123，Ubuntu 24.04）：安装为 systemd 服务、healthz 通过、50 VU 混合场景 25s 跑出 144,727 QPS / 0 错误。
+- [x] 服务器验证（Ubuntu 24.04，16 核）：安装为 systemd 服务、healthz 通过、50 VU 混合场景 25s 跑出 144,727 QPS / 0 错误。
 - [x] 截图：`docs/screenshots/2026-12-04-server/` 六张（概览/场景/脚本/历史/压测机/报告），已写入 README。
 - [ ] GitHub：推送与 Release 需要可写仓库的凭据（PAT 或设备码登录）。
 
