@@ -46,7 +46,7 @@
 
 - 全量 UI 单测通过（396 基线 + 3 新增 = 399）。
 - `node web/test/check-coverage.mjs`：26 个 JS 文件 lines/branches/functions/statements 100%，零例外。
-- `node scripts/harness/check-all.mjs` 7/7 组 PASS；`go test ./...`、`go test -race ./...`、`go vet`、`gofmt`、`scripts/check.ps1`、`scripts/e2e.ps1` 通过。
+- `node scripts/harness/check-all.mjs` 7/7 组 PASS；`go test ./...`、`go test -race ./...`、`go vet`、`gofmt`、`make check`、`端到端检查` 通过。
 - 重建并重启 8089 实例后：线上 `/js/app.js` 不再注册 `/scenario/new`、`/scripts/new`，`/js/router.js` 含同目标短路；jsdom + 真实 HTTP 完成「新建场景/脚本 → 保存 → 打开」冒烟。
 
 ## 风险
@@ -72,8 +72,8 @@
 | `go test -count=1 ./...` | 23/23 包 ok，exit 0 |
 | `go test -race -count=1 ./...`（w64devkit gcc） | 23/23 包 ok，无 data race，exit 0 |
 | `node scripts/harness/check-all.mjs` | **7/7 组 PASS，exit 0**（第 3 次运行；前两次见下方 flakes） |
-| `pwsh -NoProfile -File scripts/check.ps1` | gofmt/vet/test/race/build/cross 全通过，exit 0 |
-| `pwsh -NoProfile -File scripts/e2e.ps1` | **E2E PASS**，exit 0（临时端口，未占用 8089） |
+| `make check` | gofmt/vet/test/race/build/cross 全通过，exit 0 |
+| `端到端检查` | **E2E PASS**，exit 0（临时端口，未占用 8089） |
 | 重建 + 重启 8089 | `dist/crestload.exe` 12:40:45 重建；重启后 pid 15620，health ok；线上 `/js/app.js` 10 条路由、无 `/new` 静态路由，`/js/router.js` 含同目标短路，`/js/pages/scripts.js` 含 `.value` 注入 |
 | 线上 jsdom 冒烟（真实 HTTP） | 新建场景→保存→重新打开（v2 JSON）通过；新建脚本（名称含 `<>&"`、内容含引号/`<`/`&`/前导换行）→保存，服务端内容与原文逐字节一致；重新打开编辑器 `.value` 与原文一致、无 `&quot;`/`&amp;`；测试数据已删除（data/scripts 仍为 6 个示例） |
 

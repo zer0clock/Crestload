@@ -64,14 +64,14 @@ overlay 测试通过真实 runLoop 注入一次 150ms 健康采样延迟，捕�
 
 ## 验证命令与结果
 
-所有命令从仓库根目录执行，Go 环境通过 `scripts/env.ps1` 加载。
+所有命令从仓库根目录执行，Go 环境使用本机安装的 Go 1.27.4。
 
 | 命令 | 退出码 | 证据 |
 |---|---:|---|
 | `go test ./internal/engine ./internal/proto -run 'Test(Wired\|PreparedRequest\|WSRenderedRequestCache\|SharedTemplates\|RequestValues\|WebSocketReuse)' -count=10 -timeout 180s -v` | 0 | [focused.log](../../.harness/wired-diagnosis/focused.log) |
-| `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/check.ps1` | 0 | [check.log](../../.harness/wired-diagnosis/check.log)，包含 gofmt、vet、go test -count=1 ./...、go test -race -count=1 ./...、Windows/Linux 构建 |
+| `powershell -NoProfile -ExecutionPolicy Bypass -File make check` | 0 | [check.log](../../.harness/wired-diagnosis/check.log)，包含 gofmt、vet、go test -count=1 ./...、go test -race -count=1 ./...、Windows/Linux 构建 |
 | `node scripts/harness/check-all.mjs` | 0 | [harness.log](../../.harness/wired-diagnosis/harness.log)，7/7，包括覆盖率与 UI |
-| `./scripts/e2e.ps1`（pwsh） | 0 | [e2e.log](../../.harness/wired-diagnosis/e2e.log)，API、CLI、报告导出、重启历史通过 |
+| `./端到端检查`（pwsh） | 0 | [e2e.log](../../.harness/wired-diagnosis/e2e.log)，API、CLI、报告导出、重启历史通过 |
 | `go test '-overlay=.harness/wired-diagnosis/overlay.json' ./internal/control ./internal/proto -run TestDiagnostic -count=3 -v` | 1 | [diagnostic.log](../../.harness/wired-diagnosis/diagnostic.log)，两个缺陷各复现三次 |
 
 诊断 overlay 保留期望正确行为的失败断言，独立于仓库日常门禁。本轮交付新增两份通过的回归测试与诊断记录，生产行为修复另列债务。

@@ -56,7 +56,7 @@
 - `examples/mockapi` 新增 `--delay-ms`，可构造必超时目标复现 churn。
 - 实测（Windows）：2000 VU / timeout 1s / 45s → 97,705 次尝试、CPU 0.06–0.23（峰值 1.8 核）、`mutex_wait_ms` 峰值 1,109.9、`goroutines_created` 峰值 11,331/s、CPU 曲线相邻差分 >0.3 的次数为 0。
 - 未复现 EADDRNOTAVAIL：Windows 上先打满目标 accept 队列（`conn_refused`）。Linux 现场的端口耗尽由单元测试覆盖分类/计数/原因码/退避路径。
-- 未单独提交 `scripts/bottleneck-repro.ps1`：复现命令在根因分析报告第 6 节，手工执行更可移植。
+- 未单独提交 `复现脚本`：复现命令在根因分析报告第 6 节，手工执行更可移植。
 
 ## 公开契约变化（严格增量）
 
@@ -74,7 +74,7 @@
 
 ## 验收
 
-- `go test ./...`、`go test -race ./...`、`go vet ./...`、`gofmt -l`、`scripts/check.ps1`、`node scripts/harness/check-all.mjs`。
+- `go test ./...`、`go test -race ./...`、`go vet ./...`、`gofmt -l`、`make check`、`node scripts/harness/check-all.mjs`。
 - 新增代码 100% 覆盖（`internal/engine/shed.go`、`internal/metrics/errors.go`、pprof、mockapi delay、preflight 预算）。
 
 ## 风险与回滚
@@ -96,7 +96,7 @@
 
 验证命令与结果：
 
-- `scripts/check.ps1` → gofmt/vet/`go test ./...`/`go test -race ./...`/build/cross build（linux/amd64）全部通过，`all checks passed`。
+- `make check` → gofmt/vet/`go test ./...`/`go test -race ./...`/build/cross build（linux/amd64）全部通过，`all checks passed`。
 - `node scripts/harness/check-all.mjs` → dependencies / sizes / logging / naming / docs / coverage / ui 七组全 PASS。
 - 覆盖率（profile 实测）：engine 100%、metrics 100%、health 100%、hostmon 100%、control 100%、exec 100%、model 100%、platform 100%、cmd/crestload 100%、examples/mockapi 100%。
 - 现场复现（Windows，见根因分析 §6）：2000 VU / timeout 1s / 45s → 97,705 次尝试；`cpu` 0.06–0.23（峰值 1.8 核），相邻差分 >0.3 的次数 0；`mutex_wait_ms` 峰值 1,109.9；`goroutines_created` 峰值 11,331/s。

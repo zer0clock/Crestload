@@ -199,10 +199,9 @@ TPS 公式与 QPS 完全相同，只是数据源为事务。
 - Preflight（dataDir、DNS 3s、连接预算、IP 跳过解析）与 Environment 字段；
 - Windows/Unix 构建标签与平台检测。
 
-运行命令（Windows 本机需要 cgo 才能启用 race；仓库自带 Go 工具链见 `scripts/env.ps1`）：
+运行命令（本机需要 cgo 才能启用 race；Windows 上可用 w64devkit 自带的 gcc）：
 
 ```powershell
-. scripts/env.ps1
 $env:CGO_ENABLED = '1'   # 需要能用的 gcc（如 w64devkit）
 go test -race ./internal/metrics ./internal/health ./internal/platform
 ```

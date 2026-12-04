@@ -41,7 +41,7 @@
 
 - `go test ./...`、`go test -race ./...`（CGO_ENABLED=1 + 仓库 w64devkit gcc）、`go vet ./...`、
   `gofmt -l` 通过；
-- `scripts/check.ps1`（gofmt/vet/test/race/build/cross build）通过；
+- `make check`（gofmt/vet/test/race/build/cross build）通过；
 - `node scripts/harness/check-all.mjs` 7/7 通过（dependencies/sizes/logging/naming/docs/coverage/ui）；
 - 改动文件覆盖率 100%；
 - 文档：`docs/metrics.md` 写明 `partial` 语义与 current 只取完整秒；TD-045/TD-046 标记 resolved；

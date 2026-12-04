@@ -53,7 +53,7 @@
 | 内部 | `model.SocketDemand`、`health.PreflightWithDemand`、`control.Deps.PreflightWithDemand`、`runtime.Compiled.SocketDemand` |
 
 ## 验收
-- `go test ./...`、`go test -race ./...`、`go vet`、`gofmt -l`、`scripts/check.ps1`、`node scripts/harness/check-all.mjs`。
+- `go test ./...`、`go test -race ./...`、`go vet`、`gofmt -l`、`make check`、`node scripts/harness/check-all.mjs`。
 - 覆盖率 100%（新增代码全部有断言）。
 
 ## 风险与回滚
@@ -70,7 +70,7 @@
 `health.PreflightWithDemand`（常驻 + churn，tw_reuse 折减）、shed 风暴窗 + 释放空闲连接 + 10s 上限；
 新增 `scripts/bottleneck-repro.sh`、`docker-compose.pprof.yml`，`make cross` 增加 mockapi。
 
-门禁：`scripts/check.ps1` → gofmt/vet/test/race/build/cross 全部通过（`all checks passed`）；
+门禁：`make check` → gofmt/vet/test/race/build/cross 全部通过（`all checks passed`）；
 `node scripts/harness/check-all.mjs` 7/7 PASS，覆盖率 100%。
 
 部署：linux/amd64 sha256 `09a5ffee…` → `/opt/crestload/app/dist` → `Dockerfile.prebuilt` 重建

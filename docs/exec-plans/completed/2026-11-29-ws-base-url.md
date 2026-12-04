@@ -61,7 +61,7 @@
 
 - 用户脚本（内容不改）使用 `base_url=http://192.0.2.107:8080` + `ws_base_url=ws://192.0.2.107:8080` 重跑：五个 endpoint success > 0，`errors` 为空，报告保留 `config.ws_base_url`。
 - 本地 `loadtest/crestload.yaml` 对 127.0.0.1:8080 同样通过。
-- `go test ./...`、`go test -race ./...`、`go vet`、`gofmt -l`、`scripts/check.ps1`、`node scripts/harness/check-all.mjs` 全绿；新增/修改代码 100% 覆盖。
+- `go test ./...`、`go test -race ./...`、`go vet`、`gofmt -l`、`make check`、`node scripts/harness/check-all.mjs` 全绿；新增/修改代码 100% 覆盖。
 - 容器 `Up (healthy)`，healthz/about/version 正常；UI 资源含 `ws_base_url`。
 
 ## 风险
@@ -88,7 +88,7 @@
 | Go 单测 | `go test ./...` 23 个包全部 ok |
 | Go race | `go test -race ./...` 全部 ok |
 | 静态检查 | `gofmt -l cmd internal examples` 干净；`go vet ./...` ok |
-| check.ps1 | `powershell -File scripts/check.ps1` → all checks passed（含 linux/amd64 交叉构建） |
+| make check | `make check` → all checks passed（含 linux/amd64 交叉构建） |
 | Harness | `node scripts/harness/check-all.mjs` → dependencies/sizes/logging/naming/docs/coverage/ui 全部 PASS |
 | 覆盖率 | Go statements/functions 100%；UI 26 文件四维 100% |
 | 本地 E2E | loadtarget 127.0.0.1:8080；20 VU/5s：http-ping 1983、http-json 1983、http-echo 657、ws-echo 2029、ws-fixed 620，errors=0 |

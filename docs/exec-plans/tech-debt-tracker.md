@@ -2,7 +2,7 @@
 
 | ID | 债务 | 严重度 | 影响 | 计划 |
 |---|---|---|---|---|
-| TD-056 | E2E 的预期阈值失败在 Windows PowerShell 5.1 下被 native stderr + Stop 提前中断 | low | scripts/e2e.ps1 无法检查预期退出码 99；使用 PowerShell 7 可执行该路径，README 已注明 | 下次修改 E2E 脚本时兼容 native stderr 捕获，并分别在 Windows PowerShell 5.1 / PowerShell 7 验证退出码 99 |
+| TD-056 | E2E 的预期阈值失败在 Windows PowerShell 5.1 下被 native stderr + Stop 提前中断 | low | 端到端检查 无法检查预期退出码 99；使用 PowerShell 7 可执行该路径，README 已注明 | 下次修改 E2E 脚本时兼容 native stderr 捕获，并分别在 Windows PowerShell 5.1 / PowerShell 7 验证退出码 99 |
 | TD-054 | 项目尚未指定 LICENSE；README 明确说明许可状态 | medium | GitHub 公开源码后，使用者仍缺少明确授权条款 | 仓库所有者在正式开放使用前选择许可证，再添加根 LICENSE 与 README 链接 |
 | TD-055 | 历史截图与基准图保留采集时的视觉名称 | low | docs 历史证据中的像素名称可能与当前 Crestload 不一致；新版 README 不引用旧截图 | 后续更新产品截图时使用新构建重新采集；历史基准图保留原始证据，不伪造重绘结果 |
 | TD-001 | ~~Go 覆盖率 73.6%~~ | resolved | 已补齐到 100% statements/functions，无例外 | 2026-11-26 |
@@ -28,7 +28,7 @@
 | TD-021 | ~~前端 `html` 模板双重转义~~ | resolved | 2026-11-27 修复 14 处模板内多余 `escapeHTML`（scripts 5 / home 2 / host 4 / report 2 / run 1）：脚本编辑器改 `.value` 注入、校验文案与宿主展示按原文渲染；新增 jsdom 原文/保存往返断言，UI 四维 100% | 2026-11-27 [计划](completed/2026-11-27-fix-new-scenario-script.md) |
 | TD-022 | 控制台报告页缺少阈值门禁展示（HTML 报告与 API 已有） | medium | 控制台看不到门禁 PASS/FAIL | `report-insights.js` 增加阈值卡片/表格，失败置顶 |
 | TD-023 | 文档与实现漂移：README/PRODUCT_SENSE 称无 CSV/gRPC、v1.1-contract 要求 schema=1、api.md 列出未发布 warning 事件、acceptance 六类原因/体积记录（路由表已在 2026-11-27 修复） | medium | QUALITY_SCORE docs=A 不可信，误导维护者 | 按 [测试报告 §5.10](../reports/2026-11-27-full-test-report.md) 校对；`check-docs.mjs` 增加文档提到的 CLI/路由/字段存在性交叉检查 |
-| TD-024 | `scripts/e2e.ps1` 不兼容 Windows PowerShell 5.1（EAP=Stop + 原生 stderr 重定向导致预期失败用例抛错） | low | 本地/CI 用 powershell.exe 时假失败；2026-12-04 品牌图标验证再次在预期阈值失败处复现 | 脚本检测/要求 PowerShell 7，或改用 Start-Process 捕获退出码；文档写明 |
+| TD-024 | `端到端检查` 不兼容 Windows PowerShell 5.1（EAP=Stop + 原生 stderr 重定向导致预期失败用例抛错） | low | 本地/CI 用 powershell.exe 时假失败；2026-12-04 品牌图标验证再次在预期阈值失败处复现 | 脚本检测/要求 PowerShell 7，或改用 Start-Process 捕获退出码；文档写明 |
 | TD-025 | 容量 SLO 文案失真：仅失败率阈值时仍输出 “SLO P95 0 ms / p95 ≤ 0.0ms” | low | 报告结论易误读 | SLO 子句按实际阈值动态生成，无延迟 SLO 时省略 |
 | TD-026 | 场景构建器客户端预检未覆盖 `defaults.timeout_ms` 等默认字段 | low | 客户端显示“预检通过”但服务端拒绝 | 补齐 defaults 级校验，复用服务端 limits |
 | TD-027 | 每核 CPU 只有实时快照，无历史序列/报告回看 | low | 运行结束后只能看到报告里最后一帧 `per_core`；host 页峰值仅存在当前标签页 | 需要时在 hostmon 增加每核 ring 或后端聚合峰值，并给报告加每核汇总 |

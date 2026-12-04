@@ -21,7 +21,7 @@
 
 - 两个品牌入口使用同一本地 PNG，图片有固定尺寸且不重复朗读链接名称。
 - 静态资源随 Go embed 分发，不依赖 CDN 或构建步骤。
-- scripts/check.ps1 与 node scripts/harness/check-all.mjs 通过，记录真实退出码。
+- make check 与 node scripts/harness/check-all.mjs 通过，记录真实退出码。
 
 ## 风险
 
@@ -33,9 +33,9 @@
 
 ## 验证结果
 
-- `powershell -ExecutionPolicy Bypass -File scripts/check.ps1`：退出码 0；包含 `gofmt -l cmd internal examples`（无输出）、`go vet ./...`、`go test -count=1 ./...`、`go test -race -count=1 ./...`、Windows 与 Linux 构建，全部通过。
-- 加载 `scripts/env.ps1` 后运行 `node scripts/harness/check-all.mjs`：退出码 0，7 组检查通过，包括 Go 覆盖率、前端测试与覆盖率。
-- `pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/e2e.ps1`：退出码 0，E2E PASS。
+- `powershell -ExecutionPolicy Bypass -File make check`：退出码 0；包含 `gofmt -l cmd internal examples`（无输出）、`go vet ./...`、`go test -count=1 ./...`、`go test -race -count=1 ./...`、Windows 与 Linux 构建，全部通过。
+- 在本机 Go 环境（go1.27.4）下运行 `node scripts/harness/check-all.mjs`：退出码 0，7 组检查通过，包括 Go 覆盖率、前端测试与覆盖率。
+- `pwsh -NoProfile -ExecutionPolicy Bypass -File 端到端检查`：退出码 0，E2E PASS。
 - 独立启动新构建的可执行文件：HTML 恰好引用图标两次；图标 HTTP 200、Content-Type 为 image/png、SHA256 与源文件一致；验证脚本退出码 0。
 - 浏览器检查：本地静态预览中深浅主题均显示新峰形标记，图片加载完成，显示尺寸 30×30px；静态预览不提供 API，业务 E2E 单独使用真实服务器验证。
 - 差异审查：仅品牌 HTML 引用、PNG 与文档改动；资源保持本地内嵌，首页链接可访问名称保留，无生产逻辑或架构边界变化。
@@ -43,4 +43,4 @@
 
 ## 遗留债务
 
-本次在 Windows PowerShell 5.1 下复现既有 TD-024（预期阈值失败被 stderr 处理转为脚本异常），已更新债务记录并用 PowerShell 7 完整通过 E2E。首次未指定 ExecutionPolicy 的 check.ps1 被本机策略阻止；仅在子进程中指定 Bypass 后通过，未更改系统策略。
+本次在 Windows PowerShell 5.1 下复现既有 TD-024（预期阈值失败被 stderr 处理转为脚本异常），已更新债务记录并用 PowerShell 7 完整通过 E2E。首次未指定 ExecutionPolicy 的 make check 被本机策略阻止；仅在子进程中指定 Bypass 后通过，未更改系统策略。

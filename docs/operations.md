@@ -2,21 +2,23 @@
 
 ## 构建与安装
 
-Windows（开发机，无需管理员）：
+Windows（开发机）：
 
 ```powershell
-.\scripts\install-go.ps1
-. .\scripts\env.ps1
-.\scripts\build.ps1
+go build -trimpath -o dist\crestload.exe .\cmd\crestload
 ```
 
 构建产物在 dist\crestload.exe，单文件，可复制到其他机器运行；不需要 Node、Python 或数据库。
 
-Linux/macOS 交叉编译：
+Linux/macOS：
+
+```bash
+go build -trimpath -o ./dist/crestload ./cmd/crestload
+```
+
+交叉编译（Windows 上同样可用）：
 
 ```powershell
-.\scripts\build.ps1 -All
-# 或
 $env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath -o dist/crestload-linux-amd64 ./cmd/crestload
 ```
 
@@ -218,10 +220,10 @@ $mingw = Join-Path $env:LOCALAPPDATA 'crestload-toolchain\w64devkit\w64devkit\bi
 $env:PATH = $mingw + ';' + $env:PATH
 $env:CGO_ENABLED='1'
 $env:CC = Join-Path $mingw 'gcc.exe'
-.\scripts\check.ps1
+go test -race ./...
 ```
 
-没有 gcc 时 check.ps1 会跳过 race 并给出提示。
+没有 gcc 时无法启用 `-race`，改用普通的 `go test ./...`。
 
 ## 安全
 
@@ -279,8 +281,7 @@ ClickHouse/1Panel 在测试窗口内可暂停；WiFi 是唯一上联，connect p
 ### 前端 vendor
 
 - ECharts 6.1.0 位于 web/static/vendor/echarts/（Apache-2.0，含 LICENSE/NOTICE/README）。
-- 升级：从官方 npm 包替换 echarts.min.js、LICENSE、NOTICE，更新 README 版本，然后运行
-  scripts/ui-e2e.ps1（若存在）或手工打开首页/运行/压测机/报告页检查 canvas 非空。
+- 升级：从官方 npm 包替换 echarts.min.js、LICENSE、NOTICE，更新 README 版本，然后手工打开首页/运行/压测机/报告页检查 canvas 非空。
 - 无 CDN；CSP 只允许 self；无外部字体。
 
 ## Crestload 名称迁移
@@ -294,6 +295,6 @@ ClickHouse/1Panel 在测试窗口内可暂停；WiFi 是唯一上联，connect p
 - 新报告的环境版本字段为 `environment.crestload_version`；旧报告仍可读取，但旧版本字段不再展示，数值结果不受影响。
 - 浏览器主题键为 `crestload.theme`；升级后重新选择主题。调试对象改为 `window.__crestload`。
 - 数据目录仍为 `./data`，升级前停止旧实例，避免两套 Compose 同时占用端口和数据目录。
-- Windows 工具链目录为 `%LOCALAPPDATA%\crestload-toolchain`，可运行 `scripts/install-go.ps1` 安装。
+- Windows 上安装 Go 1.27.4 后即可直接 `go build`；仓库不再随附本机工具链脚本。
 
 历史报告中的命令与路径文本已按新名称统一；历史截图和外部服务器文件不代表当前部署状态。

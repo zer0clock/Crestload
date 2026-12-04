@@ -33,12 +33,12 @@
    - `runLoop` 在健康采样之后取 `now` 再调用 `Tick`；`selftest` 同样处理首尾两次 Tick。
    - `runBusinessRows` 过滤 `partial === true`。
 3. **文档**：更新 Tick 口径、关闭 TD-050、登记 raw/partial 修复。
-4. **验证**：单测、race、vet、gofmt、`scripts/check.ps1`、`node scripts/harness/check-all.mjs`、E2E；服务器 5000 VU 爬坡。
+4. **验证**：单测、race、vet、gofmt、`make check`、`node scripts/harness/check-all.mjs`、E2E；服务器 5000 VU 爬坡。
 
 ## 验收
 
 - 新测试在修复前失败、修复后通过，命令与退出码留档。
-- `go test ./...`、`go test -race ./...`、`go vet`、gofmt、`scripts/check.ps1`、`node scripts/harness/check-all.mjs` 全部通过。
+- `go test ./...`、`go test -race ./...`、`go vet`、gofmt、`make check`、`node scripts/harness/check-all.mjs` 全部通过。
 - 新增/修改代码 100% 单测覆盖，不降低阈值。
 - 服务器 5000 VU 爬坡产出逐秒 QPS/p95/错误数据，并给出"抖动是否由代码造成"的结论。
 
@@ -58,7 +58,7 @@
 
 - 修复：`Manager.Start` 传 `Raw`；`runLoop`/`selftest` 在健康采样后取区间关闭时刻；`runBusinessRows` 过滤 partial 桶；`runState` 拆到 `internal/control/state.go` 以满足 500 行上限。
 - 回归：三处新用例在修复前均失败、修复后通过（raw 无样本、时间戳滞后 151.0982 ms、partial 行数 3≠2）。
-- 门禁：`scripts/check.ps1`（gofmt/vet/go test/go test -race/Windows+Linux 构建）通过；`node scripts/harness/check-all.mjs` 7/7 通过。
+- 门禁：`make check`（gofmt/vet/go test/go test -race/Windows+Linux 构建）通过；`node scripts/harness/check-all.mjs` 7/7 通过。
 - Docker 部署（2026-12-04）：新二进制 sha256 `e4ff8291…311a9311`，重建 `crestload:dev`（旧镜像保留为 `crestload:prev`），容器 healthy，服务端 `/js/chart-data.js` 已含 partial 过滤。
 - 10000 VU（Docker 服务 + 20 个回环分片）：33,153,765 请求、**0 错误**、平均 92,026 QPS，保持窗口 CV 3.8%，生成端 7.7–8.0 核，`generator_limited=false`、`validity.ok=true`；末桶 `partial=true`，`qps.current` 等于最近 10 个完整桶均值。
 - 5000 VU：本地 5000 VU × 161 s，3,244,029 请求、0 错误、平均 20,125 QPS；服务器经 WiFi 5000 VU × 181 s，6,752,009 请求、102 次超时、平均 37,265 QPS，生成端仅 2.0–2.8 核。见[报告](../../reports/2026-12-03-qps-jitter-verification.md)。

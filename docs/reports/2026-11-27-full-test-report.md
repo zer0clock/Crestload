@@ -13,9 +13,9 @@
 | 需求实现（M0–M9 / v1.1 / v1.2） | **基本全部实现** | 审计逐项核对：每个里程碑均有“实现 + 单测 + 文档”三要素，无“仅文档声明”的里程碑；已知未做项（datasets UI、MQTT QoS2、真实外部服务 CI 等）均已登记 TD 或在文档声明 |
 | Go 单元测试 | **通过（空载）** | `go test ./...` 23/23 包 ok（62.87s）；`go test -race ./...` 最终 23/23 ok（80.78s） |
 | 覆盖率门禁 | **通过** | Go 150 文件、10307/10307 statements = **100%**、910 个函数 100%；前端 26 个 JS 文件四维 **100%**（lines 9549/9549、branches 4057/4057、functions 542/542、statements 9549/9549），零例外 |
-| `scripts/check.ps1` | **通过（空载最终复跑）** | gofmt / go vet / go test / go test -race / build / linux cross-build 全阶段通过，退出码 0 |
+| `make check` | **通过（空载最终复跑）** | gofmt / go vet / go test / go test -race / build / linux cross-build 全阶段通过，退出码 0 |
 | `node scripts/harness/check-all.mjs` | **通过（复跑）** | 第二次 7/7 组 PASS（155.56s）；**第一次 FAIL**，失败原因与结构无关，见 §3 |
-| `scripts/e2e.ps1` | **通过（PowerShell 7）** | 退出码 0：服务/脚本/运行/阈值 0-99-108/JUnit/开环/dataset/Starlark hooks/import/print-plan/目标指标/metrics/HTML 报告/compare/ZIP/重启历史全部 PASS；**Windows PowerShell 5.1 下会假失败**，见 §5.6 |
+| `端到端检查` | **通过（PowerShell 7）** | 退出码 0：服务/脚本/运行/阈值 0-99-108/JUnit/开环/dataset/Starlark hooks/import/print-plan/目标指标/metrics/HTML 报告/compare/ZIP/重启历史全部 PASS；**Windows PowerShell 5.1 下会假失败**，见 §5.6 |
 | 浏览器 UI | **主流程通过，发现 6 类缺陷** | 30+ 次真实交互覆盖：首页、运行页、报告页、报告 HTML、历史、对比、场景列表/构建器、脚本列表/编辑器、压测机页、深浅主题、中止确认；详见 `4、`5 |
 | 文档可信度 | **不通过** | QUALITY_SCORE 的 docs=A 不成立：README/PRODUCT_SENSE 仍称“无 CSV/gRPC”，v1.1-contract 仍要求 schema=1，api.md 列出不存在事件；详见 §5.10 |
 | 交付可追溯性 | **风险** | 245 项改动全部未提交，无提交粒度与回滚点 |
@@ -43,7 +43,7 @@
 - **前端**：`web/static/js` 26 个文件，lines/branches/functions/statements **四维 100%**（9549/9549、4057/4057、542/542、9549/9549），无例外。
 - 结论：覆盖率门禁本身达标；但 *覆盖率 100% 未阻止* §5.1 的渲染转义缺陷（覆盖到语句 ≠ 断言到正确文本），这是覆盖率的典型盲区。
 
-### 2.3 `scripts/check.ps1`（最终空载复跑，权威结果）
+### 2.3 `make check`（最终空载复跑，权威结果）
 
     == gofmt ==            PASS
     == go vet ==            PASS
@@ -53,9 +53,9 @@
     == cross build (linux/amd64) == PASS
     all checks passed       exit=0
 
-首轮 `check.ps1` 在 `go test -race` 阶段失败（同一 flaky 测试），脚本 fail-fast 导致 build/cross 未执行；随后单独验证 build/cross 均 PASS，最终复跑全绿。
+首轮 `make check` 在 `go test -race` 阶段失败（同一 flaky 测试），脚本 fail-fast 导致 build/cross 未执行；随后单独验证 build/cross 均 PASS，最终复跑全绿。
 
-### 2.4 E2E（`scripts/e2e.ps1`，PowerShell 7）
+### 2.4 E2E（`端到端检查`，PowerShell 7）
 
 真实二进制级 E2E 退出码 **0**，关键断言：
 
@@ -74,7 +74,7 @@
 | /metrics、report.html、compare、export.zip | PASS（zip 7222 B） |
 | 重启后历史 | 2 个 run 仍在 |
 
-> 说明：以 `powershell.exe`（Windows PowerShell 5.1）调用该脚本时，阈值失败用例的预期 stderr（`error: threshold failed...`）会被 EAP=Stop 当成终止错误，导致脚本在预期退出码 99 之前假失败。改用文档中的 `.\scripts\e2e.ps1`（PowerShell 7）后通过。见 §5.6。
+> 说明：以 `powershell.exe`（Windows PowerShell 5.1）调用该脚本时，阈值失败用例的预期 stderr（`error: threshold failed...`）会被 EAP=Stop 当成终止错误，导致脚本在预期退出码 99 之前假失败。改用文档中的 `端到端检查`（PowerShell 7）后通过。见 §5.6。
 
 ## 3. Flaky（门禁假阴性）证据
 
@@ -149,7 +149,7 @@
 - 影响：SLO 表述失真（0ms 不可能达成），易误读容量结论。
 - 建议：SLO 子句按实际阈值动态生成；无延迟 SLO 时省略。
 
-### 5.6 【P2】`scripts/e2e.ps1` 在 Windows PowerShell 5.1 下必然假失败
+### 5.6 【P2】`端到端检查` 在 Windows PowerShell 5.1 下必然假失败
 
 - 根因：脚本 `$ErrorActionPreference='Stop'`，对 `& $exe ... *> $null` 的原生命令 stderr 重定向在 PS5.1 转为 NativeCommandError；阈值失败/abort 用例**故意**向 stderr 打印并返回 99/108，因此在断言退出码前就抛错。
 - 证据：PS5.1 调用在 “== CLI threshold gate ==” 处失败；PowerShell 7 调用同脚本全绿（exit 0）。
@@ -226,7 +226,7 @@
 4. **文档真相校对 + 门禁（P2）**：按 §5.10 更新 README/PRODUCT_SENSE/v1.1-contract/api.md/acceptance/QUALITY_SCORE/tech-debt；check-docs.mjs 增加“文档提到的 CLI/路由/字段必须存在”的交叉检查。收益：QUALITY_SCORE 可被信任。
 5. **E2E 可移植性（P2）**：脚本强制/检测 PowerShell 7 或改用 Start-Process 捕获退出码；README/AGENTS 写明。收益：避免 CI/本地假失败。
 6. **对比面包屑 + SLO 文案 + 客户端校验（P2/P3）**：crumbFor 加 compare；容量 SLO 动态文案；defaults.timeout_ms 客户端校验。收益：消除低级 UI 误导。
-7. **提交与发布流程**：245 项改动按 M0–M9 拆逻辑提交并打 tag；CI 加 Windows+Linux 双跑；每次交付留存 check.ps1/check-all 日志作为证据。收益：可追溯、可回滚。
+7. **提交与发布流程**：245 项改动按 M0–M9 拆逻辑提交并打 tag；CI 加 Windows+Linux 双跑；每次交付留存 make check/check-all 日志作为证据。收益：可追溯、可回滚。
 8. **性能/容量复验**：本轮为功能测试，且机器同时跑 3 个验证代理，acceptance A9 的 QPS/RSS 数字不可作为本次结论；建议空载机器执行固定压测矩阵（10/100/1000 VU + 开环），记录硬件基线。收益：容量结论可复现。
 9. **UI 细节与 a11y**：报告宽表响应式/列策略；构建器未命名的“添加接口”combobox 补 label；表格首列 sticky；深浅主题对比度抽查。收益：长会话可用性与可访问性。
 10. **场景构建器协议/数据集扩展（TD-017/TD-010）**：至少支持新协议只读展示与 datasets/thresholds/profile 编辑，或显式引导 YAML。
@@ -240,15 +240,12 @@
 
 ## 9. 附录：命令与证据
 
-    # 工具链
-    . .\scripts\env.ps1
-
     # 门禁（最终空载）
-    & .\scripts\check.ps1                         # exit=0，全阶段 PASS
+    & make check                         # exit=0，全阶段 PASS
     # 覆盖率 / 静态检查（Node）
     & "<node>" scripts/harness/check-all.mjs         # 7/7 PASS（第二次）
     # E2E（PowerShell 7）
-    & .\scripts\e2e.ps1                            # exit=0，E2E PASS
+    & 端到端检查                            # exit=0，E2E PASS
 
     # flaky 取证
     go test -race -count=3 -run '^TestArrivalRateSchedulesIterations$' ./internal/engine

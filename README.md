@@ -298,7 +298,7 @@ Windows 没有 make 时，按「快速开始」里的 `go build` 命令直接构
 竞态检测需要可用的 C 编译器。Windows 安装包用 Inno Setup 6 的 `ISCC` 编译 `deploy/windows/crestload.iss`（便携版只需要 Go）。
 
 `scripts/harness/check-all.mjs` 是仓库门禁：依赖方向、文件体积、裸日志、包与文件命名、文档链接与新鲜度、Go 与 UI 覆盖率（100%）。
-CI 在 Linux 上执行 gofmt / vet / `go test -race` / 构建，在 Ubuntu 与 Windows 上执行同一套 harness，另有交叉编译与每周文档新鲜度任务。
+本仓库不启用 GitHub Actions；提交前在本机跑 `make check` 与 `node scripts/harness/check-all.mjs`。Windows 交叉编译用 `go build` 设置 `GOOS`/`GOARCH` 即可。
 覆盖率、架构依赖和文档规则的执行细节见 [强制检查](docs/enforcement/index.md)，前端说明见 [前端](docs/FRONTEND.md)。
 
 ## 仓库结构

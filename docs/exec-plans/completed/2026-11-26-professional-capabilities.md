@@ -60,7 +60,7 @@
 go test ./...
 go test -race ./...
 go vet ./... ; gofmt -l cmd internal examples
-powershell -File scripts/check.ps1
+make check
 node scripts/harness/check-all.mjs
 ```
 
@@ -88,9 +88,9 @@ node scripts/harness/check-all.mjs
 | `go test ./...` | 23 个包 ok，0 FAIL |
 | `go test -race ./...` | 23 个包 ok，0 数据竞争（MinGW/CGO） |
 | `go vet ./...` + `gofmt -l cmd internal examples` | vet ok / gofmt clean |
-| `scripts/check.ps1` | 全部通过（test/race/build/交叉构建） |
+| `make check` | 全部通过（test/race/build/交叉构建） |
 | `node scripts/harness/check-all.mjs` | 7 组检查全部 PASS（Go 100%、UI 26 文件四维 100%） |
-| `scripts/e2e.ps1` | E2E PASS（阈值/开环/dataset/hooks/import/目标指标/report/compare/ZIP） |
+| `端到端检查` | E2E PASS（阈值/开环/dataset/hooks/import/目标指标/report/compare/ZIP） |
 
 UI：阈值编辑器、负载模型/阶段表编辑器、报告洞察卡片（有效性/稳态/容量/目标指标/状态码/分组）、历史对比页与入口。
 

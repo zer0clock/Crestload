@@ -26,7 +26,7 @@
 - `go test ./cmd/crestload -run 'TestCmdRunRawOutput$'`：修复前 `FAIL`（no raw samples written），修复后 `ok`。
 - `node --test --test-name-pattern "partial final bucket" web/test/chart-data.test.js`：修复前 3 !== 2 失败，修复后通过。
 
-门禁：`scripts/check.ps1`（gofmt、vet、go test、go test -race、Windows/Linux 构建）通过；`node scripts/harness/check-all.mjs` 7/7 通过。
+门禁：`make check`（gofmt、vet、go test、go test -race、Windows/Linux 构建）通过；`node scripts/harness/check-all.mjs` 7/7 通过。
 
 ## 5000 VU 实验
 

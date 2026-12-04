@@ -35,7 +35,7 @@
 - Go 全仓 statements/functions 100%（含 cmd/examples；entry.go 由注入 osExit 的测试覆盖）。
 - web/static/js 20 个文件 c8 lines/branches/functions/statements 全部 100%（299 tests）。
 - harness:check 通过：dependencies / sizes / logging / naming / docs / coverage / ui。
-- go test ./...、go test -race ./...、scripts/check.ps1、scripts/e2e.ps1 全部通过。
+- go test ./...、go test -race ./...、make check、端到端检查 全部通过。
 - fresh-agent 导航测试通过；建议的“变更落点速查”已补入 ARCHITECTURE.md。
 
 ## 验收

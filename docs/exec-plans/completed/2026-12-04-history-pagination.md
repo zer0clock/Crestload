@@ -53,9 +53,9 @@
 | 检查 | 结果 |
 |---|---|
 | `go test -count=1 ./...` | 23 个包全部 ok |
-| `go test -race -count=1 ./...`（scripts/check.ps1 内） | 全部 ok |
+| `go test -race -count=1 ./...`（make check 内） | 全部 ok |
 | `go vet ./...` / `gofmt -l cmd internal examples` | 干净 |
-| `powershell -File scripts/check.ps1` | all checks passed（含 linux/amd64 交叉构建） |
+| `make check` | all checks passed（含 linux/amd64 交叉构建） |
 | `node scripts/harness/check-all.mjs` | 7/7 PASS（dependencies/sizes/logging/naming/docs/coverage/ui） |
 | Go 覆盖率 | 改动包 statements 100%（api/store/control/model） |
 | UI 覆盖率 | 26 个 JS 文件 lines/branches/functions/statements 100% |

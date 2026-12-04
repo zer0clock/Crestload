@@ -64,7 +64,7 @@
 | `node --test --test-force-exit web/test/pages/host.test.js` | 25/25 pass，exit 0（新增 4 条每核用例） |
 | `node web/test/check-coverage.mjs` | 403/403 pass；26 个 JS 文件 lines/branches/functions/statements 均 100%，零例外 |
 | `node scripts/harness/check-all.mjs` | 7/7 组 PASS（前两次仅因既有 `TestHostRecordsTLSPhase` 负载敏感 flake 失败，隔离 `-count=5` 5/5、空载复跑通过；已记入 TD-020） |
-| `powershell -NoProfile -File scripts/check.ps1` | gofmt/vet/test/race/build/linux 交叉构建全部通过 |
+| `make check` | gofmt/vet/test/race/build/linux 交叉构建全部通过 |
 | 真实 API + CDP | 8089 实例重建重启后 `/api/v1/host` 的 `current.cpu.per_core` 为 8 项；#/host 渲染 8 个核心 tile、汇总与峰值；SSE 每秒刷新 |
 | 响应式/控制台 | 1600/1024/390 视口 `scrollWidth` 1585/1009/375 ≤ `innerWidth`，无横向溢出；刷新后 console error 0 |
 | 截图 | 1600 / 1024 / 390 三种宽度（早期截图未随仓库分发） |

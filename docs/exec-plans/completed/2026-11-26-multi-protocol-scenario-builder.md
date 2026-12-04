@@ -22,7 +22,7 @@
 - internal/runtime / internal/control：连接解析、RequiresBaseURL、空 base_url 放宽。
 - internal/model：ValidationSummary 增量字段。
 - web/static/js：scenario-schema/model/validate/view、构建器页面、路由、导航、导入导出、首页预选、脚本页导出。
-- docs / .harness.json / examples / scripts/e2e.ps1。
+- docs / .harness.json / examples / 端到端检查。
 
 ## 非目标
 
@@ -37,7 +37,7 @@
 | 0 | exec 契约、错误分类迁移、summary 字段、RequiresBaseURL | go test 相关包 |
 | 1 | scenario v2 解析/校验/编译、连接解析、示例 | go test ./internal/scenario |
 | 2 | internal/proto 四协议驱动 + runtime/VU | go test ./internal/proto / -race |
-| 3 | engine/runtime/control 集成、e2e v2 HTTP | go test 相关包 + scripts/e2e.ps1 |
+| 3 | engine/runtime/control 集成、e2e v2 HTTP | go test 相关包 + 端到端检查 |
 | 4 | 前端模型/schema/校验纯模块 | node --test + c8 |
 | 5 | 构建器页面、路由、导入导出、首页/脚本页 | node --test + c8 |
 | 6 | 文档、harness、质量评分、全量门禁、计划归档 | 全部命令 |
@@ -50,7 +50,7 @@
 - 协议操作计 QPS；事务计 TPS；target/generator 错误分类正确；资源关闭无泄漏。
 - v1 YAML、Starlark、旧报告、旧 API 客户端兼容。
 - Go 新增/修改文件 statements/functions 100%；前端 JS 四维 100%；无 coverage 例外。
-- go test ./...、go test -race ./...、go vet、gofmt、scripts/check.ps1、node scripts/harness/check-all.mjs、node web/test/check-coverage.mjs、scripts/e2e.ps1 全部通过。
+- go test ./...、go test -race ./...、go vet、gofmt、make check、node scripts/harness/check-all.mjs、node web/test/check-coverage.mjs、端到端检查 全部通过。
 
 ## 风险
 
