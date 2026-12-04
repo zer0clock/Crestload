@@ -63,7 +63,7 @@ compose 读取的环境变量（也可写进同目录 `.env`）：
 
 ```powershell
 # 开发机（Windows/macOS/Linux）：交叉编译
-make cross        # 或 scripts/build.ps1 -All
+make cross        # 或在 Windows 上设置 GOOS/GOARCH 后 go build
 ```
 
 把仓库目录（含 `dist/crestload-linux-<arch>`、`deploy/`、`Dockerfile.prebuilt`）传到服务器后：

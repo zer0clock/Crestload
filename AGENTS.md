@@ -6,8 +6,8 @@ Crestload：Go 单机多协议压测工具（HTTP/WebSocket/MySQL/ClickHouse/Kaf
 
 ## 快速开始
 
-- Go 1.27.4；仓库本地工具链见 scripts/env.ps1（Windows）。
-- 常用命令：make build / make test / make race / make check；Windows 也可用 scripts/check.ps1、scripts/e2e.ps1。
+- Go 1.27.4；Windows 用 go build / go test 直接构建验证（仓库不分发 PowerShell 封装脚本）。
+- 常用命令：make build / make test / make race / make check。
 - 前端零构建，无需 npm 构建；UI 单元测试需先 `pnpm install --frozen-lockfile`，详见 docs/FRONTEND.md。
 
 ## 五个必跑命令
@@ -16,7 +16,7 @@ Crestload：Go 单机多协议压测工具（HTTP/WebSocket/MySQL/ClickHouse/Kaf
 go test ./...
 go test -race ./...
 go vet ./... ; gofmt -l cmd internal examples
-powershell -File scripts/check.ps1
+make check
 node scripts/harness/check-all.mjs
 ~~~
 
@@ -55,7 +55,7 @@ metrics/health/hostmon 采集，store 持久化；API 以 REST/SSE 输出，web 
 
 - [ ] 相关测试执行过并贴出真实命令/退出码
 - [ ] go test ./...、go test -race ./... 通过
-- [ ] make check 或 scripts/check.ps1 通过
+- [ ] make check 通过
 - [ ] node scripts/harness/check-all.mjs 通过（或明确记录例外）
 - [ ] 新增/改动文件达到 100% 覆盖率；未降低阈值/新增排除
 - [ ] 更新了受影响的 docs 与 ARCHITECTURE（如边界变化）

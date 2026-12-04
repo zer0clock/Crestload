@@ -22,7 +22,7 @@ if [[ "$(id -u)" -ne 0 ]]; then
 fi
 if [[ ! -f "$BIN" ]]; then
   echo "找不到二进制：$BIN" >&2
-  echo "先在开发机交叉编译：make cross，或 scripts/build.ps1 -All" >&2
+  echo "先在开发机交叉编译：make cross（GOOS=linux GOARCH=amd64 go build ...）" >&2
   exit 1
 fi
 if [[ ! -f "$UNIT_SRC" ]]; then

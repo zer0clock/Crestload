@@ -66,7 +66,7 @@ Crestload 是用 Go 编写的单机压测工具，将命令行、Web 控制台�
 
 | 用途 | 要求 |
 | --- | --- |
-| 构建 | Go 1.27.4（`go.mod` 声明）；仓库脚本会把工具链固定到该版本 |
+| 构建 | Go 1.27.4（`go.mod` 声明） |
 | 运行 | Windows 10+、Linux（amd64 / arm64）、macOS 12+；运行编译好的二进制无需 Go |
 | 浏览器 | 支持 ES Modules 与 EventSource 的现代版本（Chrome、Edge、Firefox、Safari） |
 | 端口 | 默认 `127.0.0.1:8089`，Web UI 与 REST / SSE API 共用 |
@@ -78,16 +78,7 @@ Crestload 是用 Go 编写的单机压测工具，将命令行、Web 控制台�
 
 ### Windows（PowerShell）
 
-仓库提供不需要管理员权限的 Go 安装与构建脚本：
-
-```powershell
-.\scripts\install-go.ps1
-.\scripts\build.ps1
-.\dist\crestload.exe serve
-```
-
-工具链安装到 `%LOCALAPPDATA%\crestload-toolchain`，不修改系统 PATH。
-已有对应 Go 版本时，也可以直接构建：
+安装 Go 1.27.4 后，在仓库根目录直接构建：
 
 ```powershell
 go build -trimpath -o .\dist\crestload.exe .\cmd\crestload
@@ -101,7 +92,7 @@ go build -trimpath -o ./dist/crestload ./cmd/crestload
 ./dist/crestload serve
 ```
 
-构建脚本（`make build`、`scripts/build.ps1`）会用 `-ldflags` 写入版本号与提交号，
+`make build` 会用 `-ldflags` 写入版本号与提交号，
 `crestload version` 可直接看到；手工 `go build` 时版本显示为 `dev`。
 
 ### 打开控制台
@@ -142,8 +133,11 @@ go run ./examples/mockapi --listen 127.0.0.1:8080
 构建：
 
 ```powershell
-.\scripts\build.ps1                            # 便携版 dist\crestload.exe
-.\scripts\build-installer.ps1 -Version 1.2.0   # 安装包（需要 Inno Setup 6）
+# 便携版
+go build -trimpath -ldflags "-s -w" -o .\dist\crestload.exe .\cmd\crestload
+
+# 安装包：用 Inno Setup 6 的 ISCC 直接编译（默认装在 %LOCALAPPDATA%\Programs\Inno Setup 6）
+& "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" /DMyAppVersion=1.2.0 deploy\windows\crestload.iss
 ```
 
 安装包默认装到 `%LOCALAPPDATA%\Programs\Crestload`，可选把 `crestload` 加入当前用户 PATH；
@@ -300,8 +294,8 @@ node scripts/harness/check-all.mjs
 ```
 
 `make build`、`make check`、`make race`、`make harness`、`make cross`、`make docker` 覆盖常用流程；
-Windows 对应 `scripts/build.ps1`、`scripts/check.ps1`，二进制 E2E 用 PowerShell 7 执行 `scripts/e2e.ps1`。
-竞态检测需要可用的 C 编译器。Windows 安装包由 `scripts/build-installer.ps1` 调用 Inno Setup 6 的 `ISCC` 生成（便携版只需要 Go）。
+Windows 没有 make 时，按「快速开始」里的 `go build` 命令直接构建即可（仓库不再随附 PowerShell 封装脚本）。
+竞态检测需要可用的 C 编译器。Windows 安装包用 Inno Setup 6 的 `ISCC` 编译 `deploy/windows/crestload.iss`（便携版只需要 Go）。
 
 `scripts/harness/check-all.mjs` 是仓库门禁：依赖方向、文件体积、裸日志、包与文件命名、文档链接与新鲜度、Go 与 UI 覆盖率（100%）。
 CI 在 Linux 上执行 gofmt / vet / `go test -race` / 构建，在 Ubuntu 与 Windows 上执行同一套 harness，另有交叉编译与每周文档新鲜度任务。
@@ -333,7 +327,7 @@ docs/              使用手册、设计文档、执行计划与验证报告
 
 **能多机分布式压测吗？** 当前是单机单进程工具，同一实例只允许一个活动运行，不提供分布式调度。
 
-**Windows 上没有 make？** 直接用 `scripts/build.ps1`、`scripts/check.ps1`，它们只依赖 PowerShell 与仓库工具链。
+**Windows 上没有 make？** 直接用 `go build`（见「快速开始」）；仓库只分发 `go build` / `make` 命令，不随附 PowerShell 封装脚本。
 
 ## 文档与边界
 
