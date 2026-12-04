@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // mqttTestConn is a net.Conn backed by scripted reads and a byte buffer.

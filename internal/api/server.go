@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
-	"gostress/internal/version"
-	"gostress/web"
+	"crestload/internal/control"
+	"crestload/internal/model"
+	"crestload/internal/version"
+	"crestload/web"
 )
 
 // ScriptValidator validates raw script source without saving it.
@@ -138,6 +138,7 @@ func (s *Server) routes() {
 
 	s.mux.HandleFunc("GET /api/v1/runs", s.handleListRuns)
 	s.mux.HandleFunc("POST /api/v1/runs", s.handleStartRun)
+	s.mux.HandleFunc("GET /api/v1/runs/export.zip", s.handleExportRuns)
 	s.mux.HandleFunc("GET /api/v1/runs/active", s.handleActiveRun)
 	s.mux.HandleFunc("GET /api/v1/runs/{id}", s.handleGetRun)
 	s.mux.HandleFunc("GET /api/v1/runs/{id}/stream", s.handleStream)

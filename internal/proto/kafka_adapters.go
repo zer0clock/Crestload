@@ -11,7 +11,7 @@ import (
 	"github.com/twmb/franz-go/pkg/sasl/plain"
 	"github.com/twmb/franz-go/pkg/sasl/scram"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func kafkaOptions(cfg exec.KafkaConfig) ([]kgo.Opt, error) {

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // fakeSampler feeds pre-built readings to a Monitor.

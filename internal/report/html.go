@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const htmlStyle = `body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#070B12;color:#E6EFF7}
@@ -37,7 +37,7 @@ func HTML(r model.Report) []byte {
 	var b strings.Builder
 	b.WriteString("<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">")
 	b.WriteString("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
-	fmt.Fprintf(&b, "<title>gostress report %s</title><style>%s</style></head><body><main>",
+	fmt.Fprintf(&b, "<title>Crestload report %s</title><style>%s</style></head><body><main>",
 		html.EscapeString(r.RunID), htmlStyle)
 	writeHeader(&b, r)
 	writeConclusion(&b, r)
@@ -49,8 +49,8 @@ func HTML(r model.Report) []byte {
 	writeTables(&b, r)
 	writeGenerator(&b, r)
 	writeEnvironment(&b, r)
-	fmt.Fprintf(&b, "<footer>gostress %s · schema v%d%s</footer>",
-		html.EscapeString(r.Environment.GostressVersion), r.SchemaVersion, footerTime(r))
+	fmt.Fprintf(&b, "<footer>Crestload %s · schema v%d%s</footer>",
+		html.EscapeString(r.Environment.CrestloadVersion), r.SchemaVersion, footerTime(r))
 	b.WriteString("</main></body></html>")
 	return []byte(b.String())
 }

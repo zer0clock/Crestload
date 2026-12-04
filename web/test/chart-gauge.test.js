@@ -129,14 +129,14 @@ test('chartCount tolerates a missing window or chart registry', () => {
   } finally {
     globalThis.window = savedWindow;
   }
-  delete window.__gostress;
+  delete window.__crestload;
   assert.equal(chartCount(), 0);
-  window.__gostress = {};
+  window.__crestload = {};
   const chart = new LineChart(makeHost(), { series: [] });
-  assert.equal(Array.isArray(window.__gostress.charts), true);
+  assert.equal(Array.isArray(window.__crestload.charts), true);
   assert.equal(chartCount(), 1);
   chart.destroy();
-  window.__gostress = { charts: 'not-an-array' };
+  window.__crestload = { charts: 'not-an-array' };
   assert.equal(chartCount(), 0);
   const other = new LineChart(makeHost(), { series: [] });
   assert.equal(chartCount(), 1);

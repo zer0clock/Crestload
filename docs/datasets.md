@@ -1,7 +1,7 @@
 # 数据参数化（datasets）
 
 没有数据参数化，压测会反复使用同一个账号/SKU/ID，测到的是“最热缓存路径”而不是真实容量。
-gostress 用场景顶层 `datasets` 声明 CSV 数据，并在每个 VU 迭代开始时取一行注入模板。
+crestload 用场景顶层 `datasets` 声明 CSV 数据，并在每个 VU 迭代开始时取一行注入模板。
 
 实现：`internal/dataset`（加载/游标/模式）、`internal/scenario`（声明与校验）、
 `internal/runtime`（运行前加载）、`internal/engine`（每迭代注入变量）。
@@ -78,6 +78,6 @@ username,password
 u1,p1
 u2,p2
 "@ | Set-Content data/users.csv
-gostress validate -f scenario.yaml
-gostress run -f scenario.yaml --base-url http://127.0.0.1:8080 --users 4 --duration 30s
+crestload validate -f scenario.yaml
+crestload run -f scenario.yaml --base-url http://127.0.0.1:8080 --users 4 --duration 30s
 ```

@@ -8,7 +8,7 @@ import (
 )
 
 // threadStateKey is the starlark.Thread local key holding *threadState.
-const threadStateKey = "gostress.script.state"
+const threadStateKey = "crestload.script.state"
 
 // threadState tells builtins whether the current thread runs the registration
 // phase or a VU, and exposes the matching runtime state.

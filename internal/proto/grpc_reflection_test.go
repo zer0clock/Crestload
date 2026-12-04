@@ -10,7 +10,7 @@ import (
 	"google.golang.org/protobuf/reflect/protodesc"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 type fakeReflectionStream struct {

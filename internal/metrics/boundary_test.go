@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestSnapshotBeforeStartClampsElapsed(t *testing.T) {

@@ -10,13 +10,12 @@ import (
 	"log/slog"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
-	gostressreport "gostress/internal/report"
-	"gostress/internal/store"
+	"crestload/internal/engine"
+	"crestload/internal/model"
+	crestloadreport "crestload/internal/report"
+	"crestload/internal/store"
 )
 
 // Common manager errors.
@@ -47,35 +46,6 @@ func New(deps Deps) (*Manager, error) {
 		deps.TickInterval = time.Second
 	}
 	return &Manager{deps: deps, subs: map[string]map[chan model.Event]struct{}{}, log: deps.Logger}, nil
-}
-
-type runState struct {
-	id         string
-	name       string
-	cfg        model.RunConfig
-	script     model.Script
-	info       model.ScriptInfo
-	baseURL    string
-	startedAt  time.Time
-	finishedAt *time.Time
-	status     model.RunStatus
-	collector  Collector
-	health     HealthMonitor
-	eng        *engine.Engine
-	rt         Runtime
-	preflight  []model.PreflightWarning
-	target     *targetSampler
-	content    string
-
-	thresholds       []model.Threshold
-	thresholdResults []model.ThresholdResult
-	thresholdAborted bool
-
-	statusVal atomic.Value // model.RunStatus
-	snapshot  atomic.Value // model.Snapshot
-	cancel    context.CancelFunc
-	done      chan struct{}
-	err       error
 }
 
 // Start validates and starts one run, returning its first snapshot.
@@ -142,6 +112,7 @@ func (m *Manager) Start(ctx context.Context, cfg model.RunConfig, script model.S
 	eng, err := engine.New(engine.Config{
 		RunID: runID, RunName: name, RunConfig: cfg, ScriptInfo: info,
 		Factory: factory, Recorder: collector, Logger: m.log, Env: os.Getenv, BaseURL: baseURL,
+		Raw: m.deps.Raw,
 	})
 	if err != nil {
 		m.clearReservation()
@@ -220,9 +191,13 @@ func (m *Manager) runLoop(ctx context.Context, st *runState) {
 		case err := <-errCh:
 			m.finish(st, err, runResultStatus(st.eng.Aborted(), err))
 			return
-		case now := <-ticker.C:
-			gen := st.health.Sample(now)
+		case <-ticker.C:
+			// Sample health first, then close the interval: the timestamp must
+			// be taken after the sample so the counters exchanged inside Tick
+			// and the dt derived from this timestamp cover the same window.
+			gen := st.health.Sample(time.Now())
 			m.attachHost(&gen)
+			now := time.Now()
 			point := st.collector.Tick(now, gen)
 			snap := m.buildSnapshot(st, now, false)
 			snap.Generator = gen
@@ -264,7 +239,7 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 	gen.State = latest.State
 	gen.Events = latest.Events
 	m.attachHost(&gen)
-	st.collector.Tick(now, gen)
+	st.collector.TickFinal(now, gen)
 	snap := m.buildSnapshot(st, now, true)
 	snap.Generator = gen
 	if st.target != nil {
@@ -288,7 +263,7 @@ func (m *Manager) finish(st *runState, runErr error, status model.RunStatus) {
 	m.finalizeThresholds(st, &snap, now)
 	snap.Validity = computeValidity(snap)
 	snap.Steady = computeSteady(st.collector.Series(), st.cfg.WarmupSeconds)
-	snap.Capacity = gostressreport.ComputeCapacity(model.Report{Snapshot: snap})
+	snap.Capacity = crestloadreport.ComputeCapacity(model.Report{Snapshot: snap})
 	st.setStatus(snap.Status)
 	st.finishedAt = &finished
 	st.err = runErr
@@ -411,12 +386,12 @@ func (m *Manager) Abort(runID string) error {
 	return nil
 }
 
-// List returns run history.
-func (m *Manager) List(limit, offset int) ([]model.RunSummary, int, error) {
+// List returns run history, optionally filtered before pagination.
+func (m *Manager) List(limit, offset int, filter model.RunListFilter) ([]model.RunSummary, int, error) {
 	if m.deps.Store == nil {
 		return nil, 0, nil
 	}
-	return m.deps.Store.ListRuns(limit, offset)
+	return m.deps.Store.ListRuns(limit, offset, filter)
 }
 
 // Delete removes a finished run.
@@ -516,15 +491,6 @@ func (m *Manager) Shutdown(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
-}
-
-func (st *runState) setStatus(s model.RunStatus) { st.statusVal.Store(s) }
-
-func (st *runState) getStatus() model.RunStatus {
-	if v := st.statusVal.Load(); v != nil {
-		return v.(model.RunStatus)
-	}
-	return ""
 }
 
 func healthThresholds(cfg model.RunConfig) model.HealthThresholds {

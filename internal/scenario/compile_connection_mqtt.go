@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // compileMQTTConnection validates one MQTT broker declaration.

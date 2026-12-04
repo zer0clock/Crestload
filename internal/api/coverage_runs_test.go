@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/control"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 func runsServer(t *testing.T, mgr *fakeManager) *Server {

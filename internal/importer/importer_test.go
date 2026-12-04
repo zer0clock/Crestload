@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/scenario"
+	"crestload/internal/scenario"
 )
 
 func validateYAML(t *testing.T, data []byte) {

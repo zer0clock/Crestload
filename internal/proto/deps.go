@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // sqlPool is the subset of *sql.DB used by the MySQL driver. Tests inject a

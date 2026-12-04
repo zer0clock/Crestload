@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func compileOK(t *testing.T, src string, opts Options) *Program {

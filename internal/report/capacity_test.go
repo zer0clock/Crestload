@@ -3,7 +3,7 @@ package report
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func seriesPoint(t int, qps, p95 float64, target, gen int64) model.SeriesPoint {

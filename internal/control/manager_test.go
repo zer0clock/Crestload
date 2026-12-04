@@ -10,19 +10,20 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/engine"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 type fakeCollector struct {
-	mu     sync.Mutex
-	users  model.UsersSnapshot
-	snap   model.Snapshot
-	reqs   int64
-	txs    int64
-	errors int64
+	mu         sync.Mutex
+	users      model.UsersSnapshot
+	snap       model.Snapshot
+	reqs       int64
+	txs        int64
+	errors     int64
+	finalTicks int64
 }
 
 func newFakeCollector() *fakeCollector {
@@ -51,6 +52,12 @@ func (f *fakeCollector) SetUsers(u model.UsersSnapshot) {
 }
 func (f *fakeCollector) Tick(time.Time, model.GeneratorSnapshot) model.SeriesPoint {
 	return model.SeriesPoint{}
+}
+func (f *fakeCollector) TickFinal(time.Time, model.GeneratorSnapshot) model.SeriesPoint {
+	f.mu.Lock()
+	f.finalTicks++
+	f.mu.Unlock()
+	return model.SeriesPoint{Partial: true}
 }
 func (f *fakeCollector) Snapshot(_ time.Time, _ bool) model.Snapshot {
 	f.mu.Lock()
@@ -214,7 +221,7 @@ afterEvents:
 	if _, err := st.GetReport(snap.RunID); err != nil {
 		t.Fatalf("persisted report: %v", err)
 	}
-	summaries, total, err := mgr.List(10, 0)
+	summaries, total, err := mgr.List(10, 0, model.RunListFilter{})
 	if err != nil || total != 1 || len(summaries) != 1 {
 		t.Fatalf("history: total=%d len=%d err=%v", total, len(summaries), err)
 	}

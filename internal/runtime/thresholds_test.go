@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestCompiledThresholds(t *testing.T) {

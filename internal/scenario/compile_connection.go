@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 type connectionSet struct {
@@ -267,7 +267,7 @@ func (b *builder) compileKafkaConnection(def *yamlKafkaConnection, name string) 
 	}
 	clientIDRaw := strings.TrimSpace(def.ClientID)
 	if clientIDRaw == "" {
-		clientIDRaw = "gostress"
+		clientIDRaw = "crestload"
 	}
 	clientID := b.compileEnvTemplate(clientIDRaw, "connection "+name+" kafka.client_id")
 	if clientID == nil {

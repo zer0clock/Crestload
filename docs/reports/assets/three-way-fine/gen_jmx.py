@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Generate the JMeter test plan equivalent to loadtest/gostress.yaml.
+"""Generate the JMeter test plan equivalent to loadtest/crestload.yaml.
 
-Four thread groups mirror gostress transaction weights 3:1:3:1
+Four thread groups mirror crestload transaction weights 3:1:3:1
 (http-read 3, http-write 1, ws-echo 3, ws-fixed 1).  WebSocket groups use the
 JMeter WebSocket Samplers plugin (net.luminis.jmeter) with one persistent
 connection per thread ("Open Connection" once, then request-response).

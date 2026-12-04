@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/proto"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/proto"
 )
 
 // Recorder is the metrics sink used by the engine. It must be safe for

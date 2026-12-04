@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // covHost is a minimal exec.Host used to exercise the Starlark executor wiring.
@@ -86,14 +86,14 @@ func TestResolveBaseURLErrorPaths(t *testing.T) {
 		t.Fatalf("parse error = %v, want YAML diagnostics", err)
 	}
 
-	renderErr := "version: 1\ndefaults:\n  base_url: \"{{env.GOSTRESS_MISSING_ENV_XYZ}}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
+	renderErr := "version: 1\ndefaults:\n  base_url: \"{{env.CRESTLOAD_MISSING_ENV_XYZ}}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
 	if _, err := Compile(model.Script{
 		Name: "render", Type: model.ScriptTypeYAML, Content: renderErr,
 	}, cfg, emptyEnv); err == nil || !strings.Contains(err.Error(), "base_url") {
 		t.Fatalf("render error = %v, want base_url template failure", err)
 	}
 
-	blank := "version: 1\ndefaults:\n  base_url: \"{{env.GOSTRESS_MISSING_ENV_XYZ|   }}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
+	blank := "version: 1\ndefaults:\n  base_url: \"{{env.CRESTLOAD_MISSING_ENV_XYZ|   }}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
 	_, err := Compile(model.Script{Name: "blank", Type: model.ScriptTypeYAML, Content: blank}, cfg, emptyEnv)
 	if err == nil || err.Error() != "base_url is required" {
 		t.Fatalf("blank base url error = %v, want plain required error", err)

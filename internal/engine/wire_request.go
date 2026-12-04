@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 
-	"gostress/internal/exec"
-	"gostress/internal/version"
+	"crestload/internal/exec"
+	"crestload/internal/version"
 )
 
 func wireRequest(ctx context.Context, req *exec.HTTPRequest) (*http.Request, error) {
@@ -31,7 +31,7 @@ func wireRequest(ctx context.Context, req *exec.HTTPRequest) (*http.Request, err
 		httpReq.Header.Set(k, v)
 	}
 	if httpReq.Header.Get("User-Agent") == "" {
-		httpReq.Header.Set("User-Agent", "gostress/"+version.Version)
+		httpReq.Header.Set("User-Agent", "crestload/"+version.Version)
 	}
 	return httpReq, nil
 }

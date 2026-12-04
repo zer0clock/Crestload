@@ -1,4 +1,4 @@
-/* gostress Mission Control — zero-build UI.
+/* crestload Mission Control — zero-build UI.
    Design tokens follow docs/ui-design.md. Dark is the default theme; the
    [data-theme="light"] block overrides the same tokens. */
 
@@ -1848,7 +1848,29 @@ select {
 .filter-field > label { color: var(--faint); font-size: 12px; white-space: nowrap; }
 .filter-field input, .filter-field select { width: auto; min-width: 150px; }
 
-.load-more { display: flex; justify-content: center; padding-top: 4px; }
+.history-selection { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.history-selection b { color: var(--text); font-family: var(--mono); font-weight: 650; }
+
+.history-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 2px 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pager-range { margin-right: auto; white-space: nowrap; }
+.pager-controls { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pager-pages { color: var(--muted); white-space: nowrap; }
+.pager-pages b { color: var(--text); font-family: var(--mono); font-weight: 650; }
+.pager-size { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pager-size select { width: auto; min-width: 78px; }
+.pager-size input { width: 78px; min-width: 0; }
+
+.select-col { width: 36px; }
+.select-col input { margin: 0; vertical-align: middle; }
 
 /* ============================== report ============================== */
 

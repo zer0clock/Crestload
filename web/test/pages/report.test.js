@@ -154,17 +154,17 @@ test('report print button calls window.print', async () => {
 
 test('report cleans up charts on teardown', async () => {
   await render(reportPayload());
-  const chartsBefore = window.__gostress.charts.length;
+  const chartsBefore = window.__crestload.charts.length;
   assert.ok(chartsBefore >= 9);
   cleanup();
   cleanup = null;
-  assert.equal(window.__gostress.charts.length, 0);
+  assert.equal(window.__crestload.charts.length, 0);
 });
 
 test('report runs without ECharts installed', async () => {
   clock = installClock();
   setupPageDom();
-  window.__gostress.charts = [];
+  window.__crestload.charts = [];
   delete window.echarts;
   api = installApi([[/\/api\/v1\/runs\/r1\/report$/, reportPayload()]]);
   const ctx = makeCtx({ path: '/report/r1', params: { id: 'r1' } });

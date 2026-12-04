@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 type fakeRecorder struct {

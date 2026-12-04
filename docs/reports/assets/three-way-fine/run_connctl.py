@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Connection-count control sweep for gostress.
+"""Connection-count control sweep for crestload.
 
 Each connN.yaml gives every VU (N-1) WebSocket connections plus a shared HTTP
 keep-alive pool; N=1 is HTTP-only, N=2..5 carry identical work (same weights,
@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 RUN_ONE = "/opt/bench/harness/run_one.py"
-GOSTRESS = "/opt/bench/tools/gostress-linux-amd64-new"
+CRESTLOAD = "/opt/bench/tools/crestload-linux-amd64-new"
 BASE_OUT = os.environ.get("CONN_BASE", "/opt/bench/connctl")
 TARGET_IP = os.environ.get("TARGET_IP", "127.0.0.1")
 PORT_BASE = int(os.environ.get("PORT_BASE", "18080"))
@@ -21,7 +21,7 @@ DURATION = int(os.environ.get("CONN_DURATION", "45"))
 
 def shard_cmd(n_conn, users, port, out_dir, idx):
     return [
-        GOSTRESS, "run", "-f", "/opt/bench/scenarios/conn%d.yaml" % n_conn,
+        CRESTLOAD, "run", "-f", "/opt/bench/scenarios/conn%d.yaml" % n_conn,
         "--users", str(users), "--spawn-rate", str(max(1, users // 5)),
         "--duration", "%ds" % DURATION, "--quiet", "--log-level", "error",
         "--report", os.path.join(out_dir, "report-%d.json" % idx),

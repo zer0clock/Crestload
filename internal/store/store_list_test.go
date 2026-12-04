@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestListRunsPaginationAndSummaries(t *testing.T) {
@@ -17,20 +17,20 @@ func TestListRunsPaginationAndSummaries(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	items, total, err := s.ListRuns(2, 0)
+	items, total, err := s.ListRuns(2, 0, model.RunListFilter{})
 	if err != nil || total != 3 || len(items) != 2 {
 		t.Fatalf("ListRuns(2,0) = %d/%d, %v", len(items), total, err)
 	}
 	if items[0].RunID != "run_c" || items[1].RunID != "run_b" {
 		t.Fatalf("ListRuns order = %q,%q", items[0].RunID, items[1].RunID)
 	}
-	if items, total, err = s.ListRuns(10, 3); err != nil || total != 3 || len(items) != 0 {
+	if items, total, err = s.ListRuns(10, 3, model.RunListFilter{}); err != nil || total != 3 || len(items) != 0 {
 		t.Fatalf("ListRuns offset past end = %d/%d, %v", len(items), total, err)
 	}
-	if items, _, err = s.ListRuns(-1, -1); err != nil || len(items) != 3 {
+	if items, _, err = s.ListRuns(-1, -1, model.RunListFilter{}); err != nil || len(items) != 3 {
 		t.Fatalf("ListRuns defaults = %d, %v", len(items), err)
 	}
-	if items, _, err = s.ListRuns(1000, 0); err != nil || len(items) != 3 {
+	if items, _, err = s.ListRuns(1000, 0, model.RunListFilter{}); err != nil || len(items) != 3 {
 		t.Fatalf("ListRuns limit clamp = %d, %v", len(items), err)
 	}
 
@@ -57,7 +57,7 @@ func TestListRunsPaginationAndSummaries(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(root, "runs", "run_dead"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	items, total, err = s.ListRuns(10, 0)
+	items, total, err = s.ListRuns(10, 0, model.RunListFilter{})
 	if err != nil || total != 4 || len(items) != 3 {
 		t.Fatalf("ListRuns with broken run = %d/%d, %v", len(items), total, err)
 	}
@@ -86,7 +86,7 @@ func TestListRunsPaginationAndSummaries(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(root2, "runs"), []byte("x"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s2.ListRuns(10, 0); err == nil {
+	if _, _, err := s2.ListRuns(10, 0, model.RunListFilter{}); err == nil {
 		t.Fatal("ListRuns with a broken runs dir must fail")
 	}
 }

@@ -1,14 +1,14 @@
-# gostress pprof 覆盖：仅用于压测机现场排障。
+# crestload pprof 覆盖：仅用于压测机现场排障。
 #
 #   docker compose -f docker-compose.yml -f docker-compose.host.yml \
 #     -f docker-compose.pprof.yml up -d --no-build --force-recreate
 #
 # 安全：pprof 无鉴权，这里只绑 127.0.0.1；host 网络下即宿主机回环，
 # 需要从别处访问请走 ssh -L。排障结束用不带本文件的 compose 命令重启。
-name: gostress
+name: crestload
 
 services:
-  gostress:
+  crestload:
     command:
       - serve
       - --listen

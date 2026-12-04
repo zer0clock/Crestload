@@ -6,7 +6,7 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const (

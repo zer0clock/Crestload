@@ -32,7 +32,7 @@ test('setTheme applies DOM state, persists and notifies listeners', () => {
   assert.equal(document.documentElement.getAttribute('data-theme'), 'light');
   assert.equal(document.documentElement.style.colorScheme, 'light');
   assert.equal(document.querySelector('meta[name="theme-color"]').getAttribute('content'), '#F5F7FA');
-  assert.equal(window.localStorage.getItem('gostress.theme'), 'light');
+  assert.equal(window.localStorage.getItem('crestload.theme'), 'light');
   assert.deepEqual(seen, ['light']);
 
   assert.equal(setTheme('weird'), 'dark');
@@ -41,7 +41,7 @@ test('setTheme applies DOM state, persists and notifies listeners', () => {
   assert.deepEqual(seen, ['light', 'dark']);
 
   assert.equal(setTheme('light', { persist: false }), 'light');
-  assert.equal(window.localStorage.getItem('gostress.theme'), 'dark');
+  assert.equal(window.localStorage.getItem('crestload.theme'), 'dark');
   unsubscribe();
   setTheme('dark');
   assert.deepEqual(seen, ['light', 'dark', 'light']);
@@ -93,10 +93,10 @@ test('onThemeChange ignores non-functions', () => {
 
 test('theme-init classic script applies the stored theme and exposes its test hook', async () => {
   setupDom({ html: '<!doctype html><html><head></head><body></body></html>' });
-  window.localStorage.setItem('gostress.theme', 'light');
+  window.localStorage.setItem('crestload.theme', 'light');
   await import('../static/js/theme-init.js');
   assert.equal(document.documentElement.getAttribute('data-theme'), 'light');
-  const hook = window.__gostressThemeInit;
+  const hook = window.__crestloadThemeInit;
   assert.ok(hook);
   assert.deepEqual(hook.themes, ['light', 'dark']);
   assert.equal(hook.resolveTheme('light'), 'light');

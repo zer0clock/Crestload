@@ -15,5 +15,5 @@ func GoVersion() string { return runtime.Version() }
 
 // String returns a human readable version line.
 func String() string {
-	return "gostress " + Version + " (" + Commit + ", " + BuildDate + ", " + GoVersion() + ")"
+	return "Crestload " + Version + " (" + Commit + ", " + BuildDate + ", " + GoVersion() + ")"
 }

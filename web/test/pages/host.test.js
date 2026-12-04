@@ -123,7 +123,7 @@ test('host live events update current values and append chart points', async () 
     point: { t: 1700000100, system_cpu: 0.5, memory_used_percent: 0.6 },
   });
   assert.match(document.getElementById('host-health').textContent, /临界/);
-  const chartRows = window.__gostress.charts[0].rows.length;
+  const chartRows = window.__crestload.charts[0].rows.length;
   assert.ok(chartRows > 0);
   live.emit('host', { current: { health: 'ok' }, point: null });
   live.emitRaw('host', 'null');
@@ -142,7 +142,7 @@ test('host live snapshots replace the series and connection states', async () =>
     current: Object.assign({}, HOST.current, { cpu: { total: 0.5 } }),
   });
   live.emit('snapshot', snapshot);
-  assert.ok(window.__gostress.charts[0].rows.length > 0);
+  assert.ok(window.__crestload.charts[0].rows.length > 0);
   live.emit('host', { current: { health: 'ok' }, point: { t: 1700000200 } });
 });
 

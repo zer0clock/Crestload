@@ -1,5 +1,5 @@
 
-// k6 translation of loadtest/gostress.yaml (HTTP + persistent WebSocket).
+// k6 translation of loadtest/crestload.yaml (HTTP + persistent WebSocket).
 // k6 cannot reuse a WebSocket across iterations, so each VU runs one
 // long-lived iteration for its protocol group.  The four VU groups are sized
 // from the YAML transaction weights 3:1:3:1, preserving the transaction mix.

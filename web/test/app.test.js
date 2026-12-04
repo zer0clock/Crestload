@@ -44,7 +44,7 @@ async function boot(routes) {
   clock = installClock();
   setupPageDom();
   api = installApi(routes || baseRoutes());
-  window.__gostressTestMode = true;
+  window.__crestloadTestMode = true;
   if (!appModule) appModule = await import('../static/js/app.js');
   appModule.main();
   await clock.flush();
@@ -59,14 +59,14 @@ afterEach(() => {
 
 test('main boots the shell, loads info and renders the home page', async () => {
   await boot();
-  assert.equal(window.__gostress.ready, true);
-  assert.ok(window.__gostress.router);
-  assert.equal(window.__gostress.router.routes.length, 10);
+  assert.equal(window.__crestload.ready, true);
+  assert.ok(window.__crestload.router);
+  assert.equal(window.__crestload.router.routes.length, 10);
   assert.equal(document.getElementById('crumb-current').textContent, '概览');
-  assert.equal(document.title, '概览 · gostress Mission Control');
+  assert.equal(document.title, '概览 · Crestload Mission Control');
   assert.equal(document.getElementById('app-version').textContent, 'v1.2.3');
   assert.equal(document.getElementById('footer-version').textContent, 'v1.2.3');
-  assert.match(document.getElementById('app-version').title, /gostress v1\.2\.3/);
+  assert.match(document.getElementById('app-version').title, /Crestload v1\.2\.3/);
   assert.equal(document.getElementById('side-host-name').textContent, 'test-host');
   assert.match(document.getElementById('side-host').title, /test-host/);
   const nav = document.querySelector('#side-nav a[data-nav="home"]');
@@ -85,7 +85,7 @@ test('main boots the shell, loads info and renders the home page', async () => {
 
 test('router navigation updates crumbs, nav state and page content', async () => {
   await boot();
-  const router = window.__gostress.router;
+  const router = window.__crestload.router;
   const crumb = () => document.getElementById('crumb-current').textContent;
   const pages = [
     ['/scripts', '脚本'],
@@ -113,7 +113,7 @@ test('router navigation updates crumbs, nav state and page content', async () =>
 
 test('new routes render the create UIs instead of the empty pickers', async () => {
   await boot();
-  const router = window.__gostress.router;
+  const router = window.__crestload.router;
 
   router.navigate('/scripts/new');
   await clock.flush();
@@ -136,7 +136,7 @@ test('new routes render the create UIs instead of the empty pickers', async () =
 
 test('long run ids are shortened in the breadcrumb', async () => {
   await boot();
-  window.__gostress.router.navigate('/runs/abcdefghijklmnopqrstuvwxyz');
+  window.__crestload.router.navigate('/runs/abcdefghijklmnopqrstuvwxyz');
   await clock.flush();
   assert.equal(document.getElementById('crumb-current').textContent, '运行 / abcdefghijklmnop…');
 });
@@ -291,14 +291,14 @@ test('boot without ECharts shows an error toast but still renders', async () => 
   setupPageDom();
   delete window.echarts;
   api = installApi(routes);
-  window.__gostressTestMode = true;
+  window.__crestloadTestMode = true;
   if (!appModule) appModule = await import('../static/js/app.js');
   appModule.main();
   await clock.flush();
   const toasts = document.getElementById('toast-root').querySelectorAll('.toast');
   assert.equal(toasts.length, 1);
   assert.match(toasts[0].textContent, /ECharts 图表库加载失败/);
-  assert.equal(window.__gostress.ready, true);
+  assert.equal(window.__crestload.ready, true);
 });
 test('route helpers normalise missing navigation context', () => {
   setupPageDom();
@@ -324,7 +324,7 @@ test('drawer closes when the router navigates', async () => {
   const menu = document.getElementById('menu-btn');
   menu.click();
   assert.equal(document.body.classList.contains('sidebar-open'), true);
-  window.__gostress.router.navigate('/history');
+  window.__crestload.router.navigate('/history');
   await clock.flush();
   assert.equal(document.body.classList.contains('sidebar-open'), false);
   assert.equal(document.getElementById('menu-btn').getAttribute('aria-expanded'), 'false');
@@ -353,7 +353,7 @@ test('active pill hides when no run is active and truncates long names', async (
 test('boot tolerates a minimal shell and missing optional payloads', async () => {
   clock = installClock();
   setupPageDom('<!doctype html><html data-theme="dark"><head></head><body><main id="app-main"></main></body></html>');
-  delete window.__gostress;
+  delete window.__crestload;
   api = installApi([
     [/\/api\/v1\/about$/, { version: '2.0.0', go_version: 'go1.27.4' }],
     [/\/api\/v1\/system$/, { hostname: 'bare-host' }],
@@ -363,13 +363,13 @@ test('boot tolerates a minimal shell and missing optional payloads', async () =>
     [/\/api\/v1\/scripts(\?|$)/, SCRIPTS],
     [/\/api\/v1\/runs\?/, RUNS],
   ]);
-  window.__gostressTestMode = true;
+  window.__crestloadTestMode = true;
   if (!appModule) appModule = await import('../static/js/app.js');
   appModule.main();
   await clock.flush();
-  assert.equal(window.__gostress.ready, true);
-  assert.equal(window.__gostress.version, '2.0.0');
-  assert.equal(window.__gostress.router.routes.length, 10);
+  assert.equal(window.__crestload.ready, true);
+  assert.equal(window.__crestload.version, '2.0.0');
+  assert.equal(window.__crestload.router.routes.length, 10);
 });
 
 test('about failures leave the version badge untouched', async () => {
@@ -398,6 +398,6 @@ test('about payloads without optional fields keep the fallback title', async () 
   ];
   await boot(routes);
   assert.equal(document.getElementById('app-version').textContent, 'v1.5.0');
-  assert.equal(document.getElementById('app-version').title, 'gostress 1.5.0');
-  assert.equal(window.__gostress.version, '1.5.0');
+  assert.equal(document.getElementById('app-version').title, 'Crestload 1.5.0');
+  assert.equal(window.__crestload.version, '1.5.0');
 });

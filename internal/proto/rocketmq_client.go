@@ -10,7 +10,7 @@ import (
 	"github.com/apache/rocketmq-client-go/v2/primitive"
 	"github.com/apache/rocketmq-client-go/v2/producer"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // Backend interfaces keep the client wiring unit-testable without a broker.

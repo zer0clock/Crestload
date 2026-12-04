@@ -15,8 +15,8 @@ import (
 	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/reflection"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 type grpcTestServer struct {

@@ -1,4 +1,4 @@
-// gostress Web UI bootstrap: shell interactions, hash router and live shell
+// crestload Web UI bootstrap: shell interactions, hash router and live shell
 // state (active run pill, API connection, theme, mobile drawer).
 
 import { api } from './api.js';
@@ -67,7 +67,7 @@ function updateShell(current) {
   const crumb = crumbFor(current);
   const crumbNode = document.getElementById('crumb-current');
   if (crumbNode) crumbNode.textContent = crumb;
-  document.title = crumb + ' · gostress Mission Control';
+  document.title = crumb + ' · Crestload Mission Control';
   closeDrawer();
   window.scrollTo(0, 0);
   if (refreshActiveRun) refreshActiveRun();
@@ -222,7 +222,7 @@ async function loadShellInfo() {
         if (node) node.textContent = versionText || node.textContent;
       }
       const details = [
-        about.version ? 'gostress ' + about.version : '',
+        about.version ? 'Crestload ' + about.version : '',
         about.go_version ? 'Go ' + about.go_version : '',
         about.commit ? 'commit ' + String(about.commit).slice(0, 8) : '',
         about.build_date ? 'build ' + about.build_date : '',
@@ -231,7 +231,7 @@ async function loadShellInfo() {
         .join(' · ');
       const versionNode = document.getElementById('app-version');
       if (versionNode && details) versionNode.title = details;
-      window.__gostress.version = window.__gostress.version || about.version || '';
+      window.__crestload.version = window.__crestload.version || about.version || '';
     }
   } catch (error) {
     /* version badge is optional */
@@ -279,11 +279,11 @@ export function main() {
 
   setupRefresh(router);
   router.start();
-  window.__gostress = window.__gostress || {};
-  window.__gostress.router = router;
-  window.__gostress.ready = true;
+  window.__crestload = window.__crestload || {};
+  window.__crestload.router = router;
+  window.__crestload.ready = true;
 }
 
-if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__gostressTestMode) {
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && !window.__crestloadTestMode) {
   main();
 }

@@ -1,4 +1,4 @@
-# gostress 文档索引
+# Crestload 文档索引
 
 这是项目知识库的唯一入口。AGENTS.md 链接本页；所有深度内容从这里按需展开。
 
@@ -7,6 +7,7 @@
 - [AGENTS.md](../AGENTS.md) — agent 入口、命令、约定、完成检查
 - [ARCHITECTURE.md](../ARCHITECTURE.md) — 分层、域、依赖矩阵、不变量
 - [README.md](../README.md) — 项目介绍、快速开始、功能
+- [Crestload 名称迁移](operations.md#crestload-名称迁移) — CLI、监控指标、报告字段与部署配置升级
 
 ## 设计
 
@@ -32,9 +33,13 @@
 ## 质量与运维
 
 - [质量评分](QUALITY_SCORE.md)
+- [QPS 抖动修复与 5000 VU 验证（2026-12-03）](reports/2026-12-03-qps-jitter-verification.md) — 三处代码缺陷修复与回归；10–10000 VU 实测：逐秒 QPS 波动 1–4%，10000 VU（Docker + 20 回环分片）3315 万请求 0 错误，生成端 8/16 核
 - [四工具对比 HTML 报告（2026-11-30）](reports/2026-11-30-load-generator-comparison.html) — 单文件、图片 base64 内嵌，含连接数对照实验
-- [四工具压测机瓶颈拐点分析（2026-11-30）](reports/2026-11-30-bottleneck-knee-analysis.md) — 13 档细粒度扫描 gostress/k6/Locust/JMeter：各自在哪个并发撞上 CPU/内存瓶颈、5000 并发“CPU 爆满”的真实原因（含功率墙与 JMeter 10000 不可用的证据）
-- [k6 / Locust / gostress / JMeter 同场景对比（2026-11-30）](reports/2026-11-30-k6-locust-gostress-benchmark.md) — 100–10000 并发压同一 YAML：压测机 CPU/内存/吞吐/延迟；gostress 资源效率最高，Locust 约 4 万 QPS 触顶，JMeter 内存最贵
+- [四工具 10,000 VU 正式对比（2026-12-01 晚场）](reports/2026-12-01-four-tool-10k-campaign.md) — 四工具各跑到 3,495–5,992 VU 后因靶机/Wi-Fi 整体失联中止；受控 A/B 推翻正式轮"crestload 比 k6 慢"的假象（同 1,200 VU crestload 快 9.3%、CPU 少 3 倍），并复现取消事务计成功、current 部分秒两处逻辑问题
+- [同靶机正式爬坡测试（2026-12-01）](reports/2026-12-01-lan-ramp.md) — Docker crestload 与 k6 的实际停止点、同并发成功吞吐、生成端 CPU 及事务对账
+- [四工具局域网预检（2026-12-01）](reports/2026-12-01-lan-preflight.md) — 同一靶机的 32/128 VU 混合场景、事务对账与报告结束时的 current 速率偏差
+- [四工具压测机瓶颈拐点分析（2026-11-30）](reports/2026-11-30-bottleneck-knee-analysis.md) — 13 档细粒度扫描 crestload/k6/Locust/JMeter：各自在哪个并发撞上 CPU/内存瓶颈、5000 并发“CPU 爆满”的真实原因（含功率墙与 JMeter 10000 不可用的证据）
+- [k6 / Locust / crestload / JMeter 同场景对比（2026-11-30）](reports/2026-11-30-k6-locust-crestload-benchmark.md) — 100–10000 并发压同一 YAML：压测机 CPU/内存/吞吐/延迟；crestload 资源效率最高，Locust 约 4 万 QPS 触顶，JMeter 内存最贵
 - [生成端瓶颈根因分析（2026-11-30）](reports/2026-11-30-generator-limited-analysis.md) — 10000 VU 时压测机为何先受限：端口耗尽 churn 模型、CPU 口径缺陷、可复现方法
 - [5000 并发压测机受限分析（2026-11-30）](reports/2026-11-30-5000vu-collapse-analysis.md) — 归档日志时间线、端口耗尽自伤的 pprof 证据（98% CPU 在内核 connect）、修复与 E1–E5 实测
 - [全量测试报告（2026-11-27）](reports/2026-11-27-full-test-report.md) — 独立验证：门禁/覆盖率/E2E/浏览器 UI 结果、缺陷清单与优化建议
@@ -65,6 +70,8 @@
 - [外部参考](references/README.md)
 
 ## 规则
+
+- [2026-12-03 有线运行代码排查](reports/2026-12-03-wired-code-diagnosis.md)
 
 1. 一个事实只写在一个地方；其他文档用链接引用。
 2. 每个 docs 文件都必须能从本索引或 AGENTS.md 到达。

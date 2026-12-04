@@ -1,7 +1,7 @@
 # 阈值与 CI 门禁
 
 阈值（threshold）是压测结果的可执行断言：运行结束后逐条求值，任意一条失败即让
-`gostress run` 以非零退出码结束，可用于 CI 门禁。实现包：`internal/threshold`
+`crestload run` 以非零退出码结束，可用于 CI 门禁。实现包：`internal/threshold`
 （求值）、`internal/model`（类型与校验）、`internal/report`（JUnit 输出）。
 
 ## 定义位置
@@ -36,7 +36,7 @@ thresholds:
 CLI 只支持全局简写（scoped 阈值请写进场景或 API 配置）：
 
 ```powershell
-gostress run -f examples/shop.yaml --threshold "qps>=1000" --threshold "failure_rate<=0.01"
+crestload run -f examples/shop.yaml --threshold "qps>=1000" --threshold "failure_rate<=0.01"
 ```
 
 ## 求值时机与统计口径
@@ -80,7 +80,7 @@ ZIP 导出包含 `thresholds.csv` 与 `report.junit.xml`。
 GitHub Actions 示例：
 
 ```yaml
-- run: gostress run -f perf/shop.yaml --base-url "$TARGET" --duration 60s --threshold "qps>=800" --report-junit junit.xml
+- run: crestload run -f perf/shop.yaml --base-url "$TARGET" --duration 60s --threshold "qps>=800" --report-junit junit.xml
 - uses: mikepenz/action-junit-report@v4
   with: { report_paths: junit.xml }
 ```

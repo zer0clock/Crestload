@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // protocolVU is the per-VU protocol driver surface used by vuHost. The engine

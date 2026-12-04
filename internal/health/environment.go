@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/version"
+	"crestload/internal/model"
+	"crestload/internal/version"
 )
 
 // Environment captures the generator host for report reproducibility.
@@ -23,13 +23,13 @@ func Environment() model.Environment {
 
 	hostname, _ := os.Hostname()
 	return model.Environment{
-		Hostname:        hostname,
-		OS:              runtime.GOOS,
-		Arch:            runtime.GOARCH,
-		CPUs:            runtime.NumCPU(),
-		GoVersion:       version.GoVersion(),
-		GostressVersion: version.Version,
-		StartedAt:       time.Now(),
-		Limits:          limitMap,
+		Hostname:         hostname,
+		OS:               runtime.GOOS,
+		Arch:             runtime.GOARCH,
+		CPUs:             runtime.NumCPU(),
+		GoVersion:        version.GoVersion(),
+		CrestloadVersion: version.Version,
+		StartedAt:        time.Now(),
+		Limits:           limitMap,
 	}
 }

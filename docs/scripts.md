@@ -1,6 +1,6 @@
-# Starlark 脚本参考（gostress）
+# Starlark 脚本参考（crestload）
 
-gostress 内嵌 [Starlark](https://github.com/bazelbuild/starlark)（Python 的一个确定性、沙箱化子集）作为脚本场景格式。
+crestload 内嵌 [Starlark](https://github.com/bazelbuild/starlark)（Python 的一个确定性、沙箱化子集）作为脚本场景格式。
 脚本在注册阶段声明任务与生命周期钩子，随后由每个 VU 反复执行任务；所有 HTTP 请求与事务都经由引擎的
 `exec.Host` 记录，因此 QPS/TPS/延迟/错误统计始终只记一次。
 

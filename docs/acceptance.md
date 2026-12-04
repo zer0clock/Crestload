@@ -56,7 +56,7 @@
 |---|---|---|
 | E1 HTML 报告 | 通过 | `internal/report` 单测：结论/卡片/SVG/阈值/容量/表格全分支；CLI `--report-html`、API `report.html`、ZIP 均产出单文件 HTML（无 script）。 |
 | E2 SLO 容量点 | 通过 | 从阈值推导 SLO，扫描连续 10 桶窗口取最大可持续 QPS；无 SLO/无达标窗口/预热跳过均有测试。 |
-| E3 基线对比 | 通过 | `gostress compare`：regression 判定、脚本 hash/用户数告警、JSON 输出、`--fail-on-regression` 退出 99；单测与 CLI 集成测试。 |
+| E3 基线对比 | 通过 | `crestload compare`：regression 判定、脚本 hash/用户数告警、JSON 输出、`--fail-on-regression` 退出 99；单测与 CLI 集成测试。 |
 | E4 原始样本 | 通过 | 无锁 MPSC 环形缓冲单测（推送/排空/溢出）；引擎 1s 运行端到端落盘；jsonl/csv 写入、采样率、写失败禁用输出均有测试。 |
 | E5 Prometheus | 通过 | `GET /metrics` 文本指标（运行中/空闲/写失败/方法不允许）；低基数、标签转义有单测。 |
 | E6 门禁 | 通过 | 全量 coverage 100%、harness 全绿；check.ps1 通过；E2E 增加 /metrics、report.html、compare 断言。 |
@@ -107,6 +107,7 @@
 | U3 报告洞察卡片 | 通过 | 有效性/稳态 QPS/容量估算/目标侧指标卡片与状态码/分组/目标指标表格；页面测试与纯视图模型 100% 覆盖。 |
 | U4 历史对比入口 | 通过 | 历史页勾选两个运行 → 对比按钮跳转 #/compare/:a/:b；对比页展示 QPS/TPS/失败率/P95/P99 基准/候选/变化与改善/回归/持平汇总，支持交换方向；纯模型与页面测试 100% 覆盖。 |
 | U5 UI 门禁 | 通过 | 26 个 JS 文件 lines/branches/functions/statements 100%。 |
+| U6 历史分页与批量操作 | 通过 | 服务端 status/q 筛选覆盖全部历史；默认 15 条，可选 30/50/100 或自定义 1–200；全选当前页（部分选中 indeterminate）、跨页选择、批量删除（逐条 DELETE 汇总成功/失败）、批量导出一个 zip（≤100 条）。服务器 API 与真实浏览器 CDP 验证通过（87 条历史，6 页）。 |
 
 ## M9 目标端观测验收（2026-11-27）
 
@@ -168,7 +169,7 @@
 .\scripts\e2e.ps1
 # E2E PASS：脚本→启动 run→实时快照→report→export.zip→重启后历史仍在
 
-.\dist\gostress.exe selftest --users 100 --duration 10s
+.\dist\crestload.exe selftest --users 100 --duration 10s
 # 约 22,777 QPS（目标与生成器同进程，共享 CPU）
 ```
 
@@ -185,7 +186,7 @@ scenario 80.2% · script 81.5% · store 71.0%
 
 1. **A9 不是“服务端容量”结论**：本机目标进程与生成器共享 CPU；100 VU 是较平衡点，5,000 VU 时整机饱和，数字用于验证高并发下不出现生成端 socket 错误及健康标记有效，不用于声称目标上限。
 2. **API 包覆盖率 54.1%**：核心链路有端到端测试，但错误分支/CRUD 边界未全部单测；已记录为后续补测项。
-3. ~~**pprof 未内置**~~：v1.2 已提供 `gostress serve/run --pprof <addr>`（默认关闭、仅回环），见 [运维手册](operations.md)。
+3. ~~**pprof 未内置**~~：v1.2 已提供 `crestload serve/run --pprof <addr>`（默认关闭、仅回环），见 [运维手册](operations.md)。
 4. **Linux 仅交叉编译**：本机无 Docker/WSL，未在 Linux 运行时验收；v1.1 补 Linux CI/运行验证。
 5. **未做分布式/开放环/CSV/gRPC/鉴权**：均在 v1 计划中明确为非目标。
 6. **race 依赖本机 gcc**：check.ps1 检测不到 gcc 时会跳过并提示；本机使用仓库外便携 w64devkit 验证通过。
@@ -338,7 +339,7 @@ RocketMQ 消费模型、场景构建器 datasets 编辑、服务端 compare API�
 | W1 运行配置 | 通过 | `RunConfig.ws_base_url` / API / 首页表单 / CLI `--ws-base-url`；Go 与 UI 单测四维 100%。 |
 | W2 WS origin 覆盖 | 通过 | 用户脚本 `scr_20261129_81dd0a873302` 内容不改，`base_url=http://192.0.2.107:8080`、`ws_base_url=ws://192.0.2.107:8080`：`run_20261129_234434_48fb7a731d` 五个 endpoint 全 success（http-ping 3051 / http-json 3051 / http-echo 1043 / ws-echo 3054 / ws-fixed 1004），errors=0，QPS 1079.7、TPS 789.2。 |
 | W3 回归对照 | 通过 | 修复前 `run_20261129_224720_5a4e4bfe67` 的 136651 次 `ws_dial_conn_refused` 消失；本地 loadtest 混合压测 `http-ping 1983 / http-json 1983 / http-echo 657 / ws-echo 2029 / ws-fixed 620`，errors=0。 |
-| W4 部署 | 通过 | 镜像 `gostress:dev` 经 `Dockerfile.prebuilt` 重建，容器 healthy，healthz `{"ok":true}`，UI 资源含 `f-ws-base-url`/`ws_base_url`；数据卷与历史报告保留。 |
+| W4 部署 | 通过 | 镜像 `crestload:dev` 经 `Dockerfile.prebuilt` 重建，容器 healthy，healthz `{"ok":true}`，UI 资源含 `f-ws-base-url`/`ws_base_url`；数据卷与历史报告保留。 |
 | W5 门禁 | 通过 | go test/race/vet/gofmt、check.ps1、harness 全部 PASS；Go 100%、UI 四维 100%。 |
 
 ## 单机 HTTP + WS 效率（2026-12-01）

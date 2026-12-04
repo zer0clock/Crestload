@@ -3,7 +3,7 @@ package engine
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // TestShedSuccessOnACleanGateIsFree covers the fast path: a healthy run must

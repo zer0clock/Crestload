@@ -1,5 +1,5 @@
 // Package hostmon samples the load-generator host itself: machine CPU, memory,
-// swap, load average, disk usage and I/O, network I/O and the gostress process,
+// swap, load average, disk usage and I/O, network I/O and the crestload process,
 // together with host health thresholds and a bounded per-second series for the
 // live UI. It exists so a run can tell whether the generator machine - not the
 // target - was the bottleneck.
@@ -18,7 +18,7 @@ import (
 	"sync"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const (

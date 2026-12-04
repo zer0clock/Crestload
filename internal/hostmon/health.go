@@ -3,7 +3,7 @@ package hostmon
 import (
 	"fmt"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Thresholds from the v1.1 contract. Memory pressure and data-disk exhaustion

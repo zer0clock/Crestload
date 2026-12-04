@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"gostress/internal/exec"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/scenario"
 )
 
 type cachedWSRequest struct {

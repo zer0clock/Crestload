@@ -12,8 +12,8 @@ import (
 
 	"go.starlark.net/starlark"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // responseValue is the Starlark view of one exec.HTTPResponse. It is immutable

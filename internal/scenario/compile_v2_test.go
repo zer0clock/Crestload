@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 const v2FullYAML = `version: 2

@@ -7,7 +7,7 @@ import (
 
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Snapshot returns an immutable snapshot. includeSeries limits series to the

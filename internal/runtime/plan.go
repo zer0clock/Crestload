@@ -1,7 +1,7 @@
 package runtime
 
 import (
-	"gostress/internal/scenario"
+	"crestload/internal/scenario"
 )
 
 // Plan renders the compiled execution plan for validate --print-plan.

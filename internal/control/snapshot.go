@@ -3,7 +3,7 @@ package control
 import (
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func (m *Manager) attachHost(gen *model.GeneratorSnapshot) {

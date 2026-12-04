@@ -25,14 +25,14 @@ func TestDiskUsageCachedAndDataDiskSeparate(t *testing.T) {
 			switch path {
 			case "/data":
 				return percentUsage(partitionPercent), true
-			case "/data/gostress":
+			case "/data/crestload":
 				return percentUsage(dataPercent), true
 			default:
 				return rawUsage{}, false
 			}
 		},
 	}
-	sampler := newTestSampler(t, reader, Options{DataDir: "/data/gostress"})
+	sampler := newTestSampler(t, reader, Options{DataDir: "/data/crestload"})
 	base := time.Unix(1700000000, 0)
 
 	sampler.collect(base)

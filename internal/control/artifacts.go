@@ -3,7 +3,7 @@ package control
 import (
 	"sort"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // collectArtifacts runs the summary hook and stores its files beside the report.

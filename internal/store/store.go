@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 var (
@@ -303,8 +303,9 @@ func (s *Store) LatestSnapshot(id string) (model.Snapshot, error) {
 	}, nil
 }
 
-// ListRuns returns summaries newest first.
-func (s *Store) ListRuns(limit, offset int) ([]model.RunSummary, int, error) {
+// ListRuns returns summaries newest first. A non-empty filter is applied to
+// every run before pagination, so total counts only matching runs.
+func (s *Store) ListRuns(limit, offset int, filter model.RunListFilter) ([]model.RunSummary, int, error) {
 	entries, err := os.ReadDir(s.runsDir())
 	if err != nil {
 		return nil, 0, err
@@ -316,6 +317,9 @@ func (s *Store) ListRuns(limit, offset int) ([]model.RunSummary, int, error) {
 		}
 	}
 	sort.Sort(sort.Reverse(sort.StringSlice(ids)))
+	if !filter.Empty() {
+		ids = s.filterRunIDs(ids, filter)
+	}
 	total := len(ids)
 	if offset < 0 {
 		offset = 0
@@ -337,6 +341,32 @@ func (s *Store) ListRuns(limit, offset int) ([]model.RunSummary, int, error) {
 		}
 	}
 	return out, total, nil
+}
+
+// filterRunIDs keeps the run ids whose metadata matches the filter. Runs
+// without readable metadata are skipped, matching the page-building behavior.
+func (s *Store) filterRunIDs(ids []string, filter model.RunListFilter) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		rec, err := s.GetRunMeta(id)
+		if err != nil || !runMatchesFilter(rec, filter) {
+			continue
+		}
+		out = append(out, id)
+	}
+	return out
+}
+
+func runMatchesFilter(rec RunRecord, filter model.RunListFilter) bool {
+	if filter.Status != "" && !strings.EqualFold(string(rec.Status), filter.Status) {
+		return false
+	}
+	query := strings.ToLower(strings.TrimSpace(filter.Query))
+	if query == "" {
+		return true
+	}
+	haystack := strings.ToLower(rec.RunID + " " + rec.Name + " " + rec.Script.Name)
+	return strings.Contains(haystack, query)
 }
 
 func (s *Store) runSummary(id string) (model.RunSummary, error) {

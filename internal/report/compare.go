@@ -5,7 +5,7 @@ import (
 	"math"
 	"strings"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // CompareOptions tunes regression detection between two reports.

@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // shedGate throttles iterations after the generator loses a local resource.

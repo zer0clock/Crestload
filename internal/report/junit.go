@@ -6,10 +6,10 @@ import (
 	"encoding/xml"
 	"fmt"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
-const junitSuiteName = "gostress"
+const junitSuiteName = "crestload"
 
 type junitProperty struct {
 	Name  string `xml:"name,attr"`

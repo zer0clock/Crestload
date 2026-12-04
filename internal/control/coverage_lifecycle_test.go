@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/engine"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 func idleEngine(t *testing.T, cfg model.RunConfig, recorder engine.Recorder) *engine.Engine {
@@ -122,6 +122,25 @@ func TestFinishEngineErrorNote(t *testing.T) {
 	}
 	if report.Quality.HealthState != model.HealthOK {
 		t.Fatalf("health state = %q, want ok", report.Quality.HealthState)
+	}
+}
+
+// TestFinishUsesFinalTick pins that a stopping run closes its last, partial
+// interval through TickFinal so current rates only average complete seconds.
+func TestFinishUsesFinalTick(t *testing.T) {
+	mgr, st := newConfiguredManager(t, nil)
+	cfg := quickConfig()
+	recorder := newFakeCollector()
+	rs := fabricatedRun(cfg, idleEngine(t, cfg, recorder), recorder, fakeHealth{})
+	if err := st.CreateRun(store.RunRecord{SchemaVersion: 1, RunID: rs.id, Status: model.RunStatusRunning, StartedAt: rs.startedAt}, "v"); err != nil {
+		t.Fatal(err)
+	}
+	mgr.finish(rs, nil, model.RunStatusCompleted)
+	recorder.mu.Lock()
+	got := recorder.finalTicks
+	recorder.mu.Unlock()
+	if got != 1 {
+		t.Fatalf("final ticks = %d, want 1", got)
 	}
 }
 

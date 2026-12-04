@@ -15,8 +15,8 @@ import (
 	"google.golang.org/protobuf/types/descriptorpb"
 	"google.golang.org/protobuf/types/dynamicpb"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func toMessage(t *testing.T) *dynamicpb.Message {

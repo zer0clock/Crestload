@@ -3,7 +3,7 @@ package metrics
 import (
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Latency histograms use HdrHistogram with the parameters required by the

@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // fakeRedisServer accepts connections and serves scripted replies.

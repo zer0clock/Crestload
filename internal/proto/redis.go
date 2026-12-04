@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // redisConnTimeout bounds connect + handshake.

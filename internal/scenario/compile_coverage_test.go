@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func mustTemplate(t *testing.T, raw string) *Template {

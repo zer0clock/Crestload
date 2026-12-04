@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestMaxIterationsStopsRun(t *testing.T) {

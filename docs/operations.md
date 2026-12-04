@@ -10,14 +10,14 @@ Windows（开发机，无需管理员）：
 .\scripts\build.ps1
 ```
 
-构建产物在 dist\gostress.exe，单文件，可复制到其他机器运行；不需要 Node、Python 或数据库。
+构建产物在 dist\crestload.exe，单文件，可复制到其他机器运行；不需要 Node、Python 或数据库。
 
 Linux/macOS 交叉编译：
 
 ```powershell
 .\scripts\build.ps1 -All
 # 或
-$env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath -o dist/gostress-linux-amd64 ./cmd/gostress
+$env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath -o dist/crestload-linux-amd64 ./cmd/crestload
 ```
 
 ## 容器化部署
@@ -28,7 +28,7 @@ $env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath
 ## 启动
 
 ```powershell
-.\dist\gostress.exe serve
+.\dist\crestload.exe serve
 ```
 
 默认：
@@ -51,11 +51,62 @@ $env:GOOS='linux'; $env:GOARCH='amd64'; $env:CGO_ENABLED='0'; go build -trimpath
 ### 后台常驻示例（Windows）
 
 ```powershell
-$p = Start-Process -FilePath .\dist\gostress.exe -ArgumentList 'serve' -PassThru -WindowStyle Hidden -RedirectStandardOutput gostress.out -RedirectStandardError gostress.err
-$p.Id | Set-Content gostress.pid
+$p = Start-Process -FilePath .\dist\crestload.exe -ArgumentList 'serve' -PassThru -WindowStyle Hidden -RedirectStandardOutput crestload.out -RedirectStandardError crestload.err
+$p.Id | Set-Content crestload.pid
 ```
 
-停止：Stop-Process -Id (Get-Content gostress.pid)。服务收到 Ctrl+C/SIGTERM 会优雅停止 active run 并写报告。
+停止：Stop-Process -Id (Get-Content crestload.pid)。服务收到 Ctrl+C/SIGTERM 会优雅停止 active run 并写报告。
+
+## Linux 直接部署（systemd）
+
+不依赖容器，把单个二进制装成系统服务。适合长期常驻、需要直接使用宿主网络栈的压测机。
+
+```bash
+# 1) 开发机交叉编译（也可以在服务器上直接 go build）
+go build -trimpath -ldflags "-s -w" -o dist/crestload-linux-amd64 ./cmd/crestload
+
+# 2) 上传二进制与 deploy/ 目录
+scp dist/crestload-linux-amd64 root@192.0.2.123:/tmp/crestload
+scp -r deploy root@192.0.2.123:/tmp/crestload-deploy
+
+# 3) 服务器上安装：建用户、建数据目录、装 systemd 单元与内核参数
+ssh root@192.0.2.123 "sudo bash /tmp/crestload-deploy/install-linux.sh /tmp/crestload"
+
+# 4) 验证
+systemctl status crestload --no-pager
+curl -fsS http://127.0.0.1:8089/api/v1/healthz
+journalctl -u crestload -n 50 --no-pager
+```
+
+安装后的位置：
+
+| 项目 | 路径 |
+| --- | --- |
+| 二进制 | `/usr/local/bin/crestload` |
+| systemd 单元 | `/etc/systemd/system/crestload.service` |
+| 数据目录 | `/var/lib/crestload/data` |
+| 内核参数 | `/etc/sysctl.d/99-crestload.conf` |
+| 日志 | `journalctl -u crestload` |
+
+默认只监听 `127.0.0.1:8089`。需要局域网访问时，编辑单元并重启：
+
+```ini
+ExecStart=/usr/local/bin/crestload serve --listen 0.0.0.0:8089 --allow-remote --data-dir /var/lib/crestload/data
+```
+
+```bash
+systemctl daemon-reload && systemctl restart crestload
+```
+
+服务没有鉴权，开放到局域网时必须放在反向代理（带认证）或 SSH 隧道之后。
+
+升级与卸载：
+
+- 升级：覆盖 `/usr/local/bin/crestload` 后 `systemctl restart crestload`；`/var/lib/crestload/data` 里的历史与报告保留。
+- 卸载：`systemctl disable --now crestload && rm -f /etc/systemd/system/crestload.service /usr/local/bin/crestload`，
+  数据目录按需保留或删除。
+
+不使用 systemd 时，直接 `./crestload serve --data-dir /data` 放进 tmux / nohup 也能常驻，但不会自动重启。
 
 ## 数据目录
 
@@ -116,12 +167,12 @@ data/
 - 现在报告会直接给出结论：`quality.generator_reasons` 含 `ephemeral_port_exhaustion`，
   `validity.reasons` 标记「容量结论不可用」，`series[].local_socket_errors` 是每秒次数。
 - 处理顺序：先修目标（超时是根因）→ 确保 keep-alive 复用（不要 `Connection: close`）→
-  调大 `ip_local_port_range` 与 `tcp_tw_reuse`（见 `deploy/sysctl-99-gostress.conf`）→
+  调大 `ip_local_port_range` 与 `tcp_tw_reuse`（见 `deploy/sysctl-99-crestload.conf`）→
   容器改 host 网络 → 最后才是多机/多源 IP。
 - 预检 `port_budget_low` 按「每 VU 常驻 socket（HTTP 1 + reuse WS N）+ users×60/timeout 的 churn」判定，
   `tcp_tw_reuse=1` 时 churn 项按 1/4 折减；开跑前即可预警，文案会直接给出 sysctl 修复命令。
 - 5000 VU 实测（2026-11-30）：未调 sysctl 时 28,232 端口在第 447 秒耗尽，
-  15.1/16 核全部烧在内核 connect；应用 `deploy/sysctl-99-gostress.conf` 后端口 64,512、
+  15.1/16 核全部烧在内核 connect；应用 `deploy/sysctl-99-crestload.conf` 后端口 64,512、
   `tcp_tw_reuse=1`，同规模运行的 `environment.limits` 可直接核对。
 
 ### 3. 压测机 CPU 100% / generator_limited
@@ -136,7 +187,7 @@ data/
 - 需要函数级归因时开 pprof（v1.2）：
 
   ```bash
-  gostress serve --pprof 127.0.0.1:6060 --listen 127.0.0.1:8089
+  crestload serve --pprof 127.0.0.1:6060 --listen 127.0.0.1:8089
   go tool pprof -top -seconds 10 http://127.0.0.1:6060/debug/pprof/profile
   ```
 
@@ -163,7 +214,7 @@ go mod download
 Windows 上 -race 需要 cgo/gcc。本机可安装仓库外便携工具链（例如 w64devkit）后：
 
 ```powershell
-$mingw = Join-Path $env:LOCALAPPDATA 'gostress-toolchain\w64devkit\w64devkit\bin'
+$mingw = Join-Path $env:LOCALAPPDATA 'crestload-toolchain\w64devkit\w64devkit\bin'
 $env:PATH = $mingw + ';' + $env:PATH
 $env:CGO_ENABLED='1'
 $env:CC = Join-Path $mingw 'gcc.exe'
@@ -183,7 +234,7 @@ $env:CC = Join-Path $mingw 'gcc.exe'
 ## 升级
 
 1. 备份 data 目录。
-2. 替换 gostress.exe（或重新构建）。
+2. 替换 crestload.exe（或重新构建）。
 3. 启动后检查 interrupted 标记与历史报告。
 4. 强制刷新 UI（静态资源 no-cache）。
 
@@ -219,7 +270,7 @@ ClickHouse/1Panel 在测试窗口内可暂停；WiFi 是唯一上联，connect p
 - 指标单位：百分比 0..1（UI 展示为 %），内存 MB（MiB），IO MB/s，host 曲线 t 为 Unix 秒。
 - 系统 CPU 高只告警不判 critical（压测时高 CPU 是预期）；内存 ≥96% 或数据盘使用
   ≥95% 会标记 host critical，并使运行结果标记 generator_limited，报告带 note。
-- 整机指标包含同机被测服务/其他进程；进程指标只统计 gostress。本机自压测时要结合两者解读。
+- 整机指标包含同机被测服务/其他进程；进程指标只统计 crestload。本机自压测时要结合两者解读。
 - 容器部署时 network/bridge 口径差异见 [Docker 部署 §网络与指标口径](docker.md#网络与指标口径压测结果解读必须知道)。
 - 平台差异：load average 在 Windows 不提供；磁盘 IO 部分平台可能包含分区重复计数，
   UI 标注 best effort；进程 IO/句柄在部分平台不可用，显示 N/A。
@@ -231,3 +282,18 @@ ClickHouse/1Panel 在测试窗口内可暂停；WiFi 是唯一上联，connect p
 - 升级：从官方 npm 包替换 echarts.min.js、LICENSE、NOTICE，更新 README 版本，然后运行
   scripts/ui-e2e.ps1（若存在）或手工打开首页/运行/压测机/报告页检查 canvas 非空。
 - 无 CDN；CSP 只允许 self；无外部字体。
+
+## Crestload 名称迁移
+
+项目展示名为 **Crestload**，命令、Go 模块、Docker 服务与镜像名为 `crestload`。
+升级时同步调整外部脚本和监控配置：
+
+- CLI 路径为 `cmd/crestload`，构建产物为 `dist/crestload` 或 `dist/crestload.exe`。
+- Compose 与工具脚本环境变量统一使用 `CRESTLOAD_*`；配置示例见 [Docker 部署](docker.md)。
+- Prometheus 指标使用 `crestload_*` 前缀，Grafana / PromQL 查询需要同步更新。
+- 新报告的环境版本字段为 `environment.crestload_version`；旧报告仍可读取，但旧版本字段不再展示，数值结果不受影响。
+- 浏览器主题键为 `crestload.theme`；升级后重新选择主题。调试对象改为 `window.__crestload`。
+- 数据目录仍为 `./data`，升级前停止旧实例，避免两套 Compose 同时占用端口和数据目录。
+- Windows 工具链目录为 `%LOCALAPPDATA%\crestload-toolchain`，可运行 `scripts/install-go.ps1` 安装。
+
+历史报告中的命令与路径文本已按新名称统一；历史截图和外部服务器文件不代表当前部署状态。

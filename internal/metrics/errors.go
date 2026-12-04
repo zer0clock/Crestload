@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // errorKey identifies one sampled error class (class plus side).

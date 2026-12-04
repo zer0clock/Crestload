@@ -3,7 +3,7 @@ package scenario
 import (
 	"fmt"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // Check applies status expectations, extractors and assertions to a protocol

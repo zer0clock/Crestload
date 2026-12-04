@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
+	"crestload/internal/control"
+	"crestload/internal/model"
 )
 
 // RunManager is the run lifecycle surface the HTTP API depends on. It is an
@@ -18,7 +18,7 @@ type RunManager interface {
 	Delete(runID string) error
 	Report(runID string) (model.Report, error)
 	Snapshot(runID string, seriesLimit int) (model.Snapshot, error)
-	List(limit, offset int) ([]model.RunSummary, int, error)
+	List(limit, offset int, filter model.RunListFilter) ([]model.RunSummary, int, error)
 	Subscribe(runID string) (<-chan model.Event, func(), error)
 	// Artifacts returns summary-hook files stored for a run.
 	Artifacts(runID string) (map[string][]byte, error)

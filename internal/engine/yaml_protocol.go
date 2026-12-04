@@ -4,9 +4,9 @@ import (
 	"context"
 	"fmt"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 func (x *yamlExecutor) execProtocol(ctx context.Context, step *scenario.ProtocolStep) (model.Outcome, error) {

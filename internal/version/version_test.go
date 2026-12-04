@@ -25,12 +25,12 @@ func TestString(t *testing.T) {
 	Version = "v1.2.3"
 	Commit = "abc1234"
 	BuildDate = "2026-01-02T03:04:05Z"
-	want := "gostress v1.2.3 (abc1234, 2026-01-02T03:04:05Z, " + runtime.Version() + ")"
+	want := "Crestload v1.2.3 (abc1234, 2026-01-02T03:04:05Z, " + runtime.Version() + ")"
 	if got := String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}
-	if !strings.HasPrefix(String(), "gostress ") {
-		t.Fatalf("String() = %q, want a gostress prefix", String())
+	if !strings.HasPrefix(String(), "Crestload ") {
+		t.Fatalf("String() = %q, want a crestload prefix", String())
 	}
 	if strings.Count(String(), runtime.Version()) != 1 {
 		t.Fatalf("String() = %q, want the Go version exactly once", String())

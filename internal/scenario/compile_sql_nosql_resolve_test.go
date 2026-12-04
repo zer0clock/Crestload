@@ -3,7 +3,7 @@ package scenario
 import (
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestResolvePostgresAndRedisConnections(t *testing.T) {

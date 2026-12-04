@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 // demandRuntime is a compiled runtime that also exposes a socket demand.

@@ -3,7 +3,7 @@ package proto
 import (
 	"context"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func (v *VU) doSql(ctx context.Context, req *exec.ProtocolRequest) *exec.HTTPResponse {

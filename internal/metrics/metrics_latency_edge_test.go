@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestRequestMetricLatencyClamps(t *testing.T) {

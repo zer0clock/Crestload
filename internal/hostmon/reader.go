@@ -13,7 +13,7 @@ import (
 	gnet "github.com/shirou/gopsutil/v4/net"
 	gprocess "github.com/shirou/gopsutil/v4/process"
 
-	"gostress/internal/platform"
+	"crestload/internal/platform"
 )
 
 // This file holds the uncooked readings and the production reader that fills
@@ -105,7 +105,7 @@ type rawNetIO struct {
 	SendPackets uint64
 }
 
-// rawProcess is one reading of the gostress process itself.
+// rawProcess is one reading of the crestload process itself.
 type rawProcess struct {
 	CPUSeconds float64 // cumulative user+system seconds
 	CPUOK      bool

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/version"
+	"crestload/internal/version"
 )
 
 func TestEnvironment(t *testing.T) {
@@ -28,8 +28,8 @@ func TestEnvironment(t *testing.T) {
 	if environment.GoVersion != version.GoVersion() {
 		t.Fatalf("GoVersion = %q, want %q", environment.GoVersion, version.GoVersion())
 	}
-	if environment.GostressVersion != version.Version {
-		t.Fatalf("GostressVersion = %q, want %q", environment.GostressVersion, version.Version)
+	if environment.CrestloadVersion != version.Version {
+		t.Fatalf("CrestloadVersion = %q, want %q", environment.CrestloadVersion, version.Version)
 	}
 	if environment.StartedAt.Before(before) || environment.StartedAt.After(after) {
 		t.Fatalf("StartedAt = %v, outside [%v, %v]", environment.StartedAt, before, after)

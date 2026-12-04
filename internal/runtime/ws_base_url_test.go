@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const wsBaseScenario = `version: 2

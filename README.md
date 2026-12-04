@@ -1,233 +1,359 @@
-# gostress
+<p align="center"><img src="web/static/images/crestload-icon.png" alt="Crestload" width="104" height="104"></p>
+<h1 align="center">Crestload</h1>
+<p align="center">单机多协议压测 · 图形化场景编排 · 实时监控与离线报告</p>
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="docs/README.md">完整文档</a> · <a href="docs/protocols.md">协议支持</a> · <a href="docs/docker.md">Docker 部署</a> · <a href="docs/api.md">REST / SSE API</a></p>
 
-**Go 单机高性能多协议压测工具**：Locust 式的使用体验，支持 HTTP/WebSocket/MySQL/ClickHouse/Kafka、
- gRPC/PostgreSQL/Redis/MQTT/RocketMQ 十类接口，
-图形化场景构建、复杂事务、QPS/TPS 分离、脚本导入导出，并内置“压测机自身健康监控”，
-避免把压测机瓶颈误判为服务端瓶颈。
+Crestload 是用 Go 编写的单机压测工具，将命令行、Web 控制台和压测引擎打包进一个二进制。
+你可以在浏览器中配置场景，也可以用 YAML 或 Starlark 编排业务流程，通过 CLI 接入自动化测试。
+运行时同时观察目标请求与压测机资源，帮助判断吞吐下降来自目标服务还是负载生成端。
 
-![概览](docs/screenshots/home-dark.png)
+适用场景：上线前的容量验证、协议链路回归、CI 中的性能门禁，以及“到底是服务慢还是压测机慢”的现场排查。
 
-![压测机监控](docs/screenshots/host-dark.png)
+<p align="center"><img src="docs/screenshots/2026-12-04-release/home.png" alt="Crestload 控制台概览" width="100%"></p>
 
----
+## 目录
 
-## 功能
+- [为什么用 Crestload](#为什么用-crestload)
+- [核心能力](#核心能力)
+- [支持的协议](#支持的协议)
+- [前置要求](#前置要求)
+- [快速开始](#快速开始)
+- [部署](#部署)
+- [Web 控制台](#web-控制台)
+- [命令行与 CI](#命令行与-ci)
+- [如何读懂结果](#如何读懂结果)
+- [数据与安全](#数据与安全)
+- [开发与验证](#开发与验证)
+- [仓库结构](#仓库结构)
+- [常见问题](#常见问题)
+- [文档与边界](#文档与边界)
+- [贡献](#贡献)
+- [许可证](#许可证)
 
-- **单二进制**：Go 1.27.4，纯 Go 依赖，前端零构建内嵌，CGO_ENABLED=0 可构建。
-- **高吞吐**：VU goroutine 池、连接复用、低分配热路径、1 秒聚合、SSE 推送。
-- **多协议与图形化构建**：
-  - 场景构建器（#/scenario）：图形化配置接口、连接、事务；接口组件可拖拽入事务、步骤可拖拽排序；支持导出/导入 v2 JSON。
-  - WebSocket、MySQL/PostgreSQL 查询/执行、ClickHouse HTTP 查询、Kafka/RocketMQ produce/consume、
-  gRPC 一元调用、Redis 命令、MQTT publish/subscribe；加权多事务压测。
-- **复杂事务**：
-  - YAML 声明式场景：加权 flow、顺序步骤、transaction、思考时间、JSON/Header/正则提取、状态/JSON/body 断言；v2 用 connections/endpoints/transactions。
-  - Starlark 脚本：条件、循环、加权任务、VU 生命周期钩子、Token/Cookie 会话。
-- **负载模型**：闭模型（constant/ramping VU）与开模型（constant/ramping arrival rate）；
-  `--stage` 描述爬坡/稳态/退坡，开模型显式统计 `scheduled/dropped/iteration_lag`。
-  详见 [负载模型](docs/load-model.md)。
-- **QPS / TPS 分离**：HTTP 请求吞吐与业务事务吞吐分别统计；成功/失败/生成端错误分别计数。
-- **数据参数化**：场景顶层 `datasets` 加载 CSV，支持 shared/per-vu/unique/random 与
-  loop/once/fail 游标；每个 VU 迭代注入 `{{data.*}}`。详见 [数据参数化](docs/datasets.md)。
-- **阈值门禁（CI）**：场景/配置/CLI 三处声明阈值，失败退出码 99、abort 108；
-  产出 JUnit XML 与 JSON 摘要，可直接接入 CI。详见 [阈值与 CI 门禁](docs/thresholds.md)。
-- **历史对比**：历史页勾选两次运行即可查看 QPS/TPS/失败率/延迟的基准-候选差异与改善/回归结论。
-- **目标侧指标**：可配置 Prometheus 采样（URL/PromQL/间隔），随报告保存并在 HTML
-  展示目标端 min/mean/max/last，用于区分生成端与目标端瓶颈。
-- **RocketMQ**：produce/consume，NameServer/ACL/命名空间、tag/key、消费位点策略。
-- **MQTT**：内置 MQTT 3.1.1 客户端，publish/subscribe、QoS 0/1、TLS 与账号认证。
-- **PostgreSQL / Redis**：PostgreSQL 查询/写入（pgx，结果 JSON）；Redis 任意命令
-  （内置 RESP 客户端，AUTH/SELECT、断线重连），均支持模板参数、断言与提取。
-- **gRPC**：一元调用，protojson 请求/响应，支持服务端反射或本地 .proto 编译；
-  metadata、断言/提取、错误状态码分类与 HTTP 口径一致。
-- **导入与调试**：`gostress import` 支持 HAR/OpenAPI/cURL 生成场景；
-  `validate --print-plan` 查看编译计划；`--iterations` 单迭代调试。
-- **网络保真**：gzip 透明协商、HTTP(S) 代理、自定义 CA/mTLS、TLS 会话复用、
-  DNS 缓存 TTL、Host 覆盖、多 base_url 按 VU 加权分布；HTTP 与 WebSocket 可分别指定
-  目标（`--base-url` / `--ws-base-url`）。
-- **运行级钩子**：Starlark `add_setup/add_teardown` 做测试数据准备与清理，
-  `add_summary` 生成自定义产物（进报告 `artifacts[]` 与 ZIP）。
-- **分组与自定义指标**：请求/事务/接口可声明 `group` 做分组聚合；Starlark
-  `metric.counter/gauge/trend` 把业务指标写进报告。
-- **报告与门禁产物**：自包含 HTML（静态 SVG、无脚本）、JUnit XML、JSON；
-  `gostress compare` 做基线回归并可用退出码拦 CI；阈值可推导 SLO 容量点。
-  详见 [报告、对比与容量](docs/reporting.md)。
-- **可观测性**：`GET /metrics` Prometheus 文本端点（低基数）；`--out jsonl/csv`
-  输出逐请求原始样本（无锁环形缓冲，不阻塞热路径）。详见 [可观测性输出](docs/observability.md)。
-- **诊断口径**：p99.9、状态码分布、延迟四段分解（dns/connect/tls/ttfb/transfer）、
-  预热窗口稳态摘要、结果有效性 `validity`（不能作为容量结论时明确标注原因）。
-- **压测机可信度**：
-  - 系统级监控：整机 CPU/每核、内存/swap、磁盘使用量与读写 IO、网络收/发、load average、进程 RSS/heap/goroutine/IO。
-  - 运行时监控进程 CPU、GC 占比、调度延迟 P99、goroutine、堆/RSS。
-  - 饱和时标记 generator_limited，看板红色横幅，报告明确提示结果不能用于判定服务端极限。
-  - 预检：端口/句柄预算、DNS、数据目录、平台限制。
-  - selftest 本机能力基线。
-- **Web UI**：脚本管理（上传/编辑/服务端校验）、压测配置、实时看板、历史报告、ZIP 导出。
-- **无鉴权、默认仅本机监听**；远程监听必须显式 --allow-remote。
+## 为什么用 Crestload
+
+- **单二进制、零外部依赖**：Web 资源与 ECharts 本地内嵌，运行不需要 Node.js、数据库或 CDN。
+- **两端一起看**：目标侧 QPS / TPS / 延迟与压测机 CPU、内存、磁盘、网络分开统计，生成端饱和时显式标记 `generator_limited`。
+- **一个场景跨协议**：同一份 YAML 里串联 HTTP、WebSocket、gRPC、SQL、消息队列步骤，支持事务加权与嵌套。
+- **可交付、可门禁**：独立 HTML 报告、JUnit XML、逐请求 JSONL / CSV；阈值校验与退出码可以直接卡住 CI。
+
+## 核心能力
+
+- **场景编排**：图形化配置连接、接口和事务；支持步骤排序、加权事务、变量提取、断言、思考时间和 CSV 参数化。
+- **脚本与导入**：YAML 声明式场景、Starlark 条件与循环；HAR / OpenAPI / cURL 导入；执行计划预览与迭代次数调试。
+- **负载模型**：固定或分阶段 VU、固定或分阶段到达率；开环模型记录调度数、丢弃数与迭代延迟。
+- **实时观测**：分别统计 QPS、TPS、延迟分位数和错误；整机 CPU、内存、磁盘、网络与进程资源分别展示。
+- **结果交付**：历史筛选、分页、运行对比、批量导出；JSON、独立 HTML、JUnit XML、ZIP 和逐请求 JSONL / CSV。
+- **自动化门禁**：阈值校验、提前中止、报告对比与退出码，可用于 CI 回归检查。
+- **自包含部署**：Web 资源本地内嵌，运行无需 Node.js、CDN 或前端构建；支持 Windows、Linux、macOS 构建。
+
+## 支持的协议
+
+| 协议 | 当前支持 |
+| --- | --- |
+| HTTP / HTTPS | 请求、连接复用、代理、压缩、CA / mTLS、提取与断言 |
+| WebSocket | 发送与接收、连接复用、独立目标地址 |
+| gRPC | 一元调用、服务反射或本地 `.proto`、metadata、JSON 消息 |
+| MySQL / PostgreSQL | 查询与执行、参数化请求 |
+| ClickHouse | HTTP 查询 |
+| Redis | RESP 命令、认证、数据库选择 |
+| Kafka / RocketMQ | 生产与消费 |
+| MQTT | MQTT 3.1.1、发布与订阅、QoS 0 / 1 |
+
+各协议的配置字段与限制见 [协议文档](docs/protocols.md)。
+
+## 前置要求
+
+| 用途 | 要求 |
+| --- | --- |
+| 构建 | Go 1.27.4（`go.mod` 声明）；仓库脚本会把工具链固定到该版本 |
+| 运行 | Windows 10+、Linux（amd64 / arm64）、macOS 12+；运行编译好的二进制无需 Go |
+| 浏览器 | 支持 ES Modules 与 EventSource 的现代版本（Chrome、Edge、Firefox、Safari） |
+| 端口 | 默认 `127.0.0.1:8089`，Web UI 与 REST / SSE API 共用 |
+| 可选 | 竞态检测需要 C 编译器；Windows 二进制 E2E 需要 PowerShell 7；前端测试需要 Node.js 24 与 pnpm 10 |
 
 ## 快速开始
 
-### 1. 安装仓库本地 Go 工具链（Windows，无需管理员）
+以下命令均在仓库根目录执行。
+
+### Windows（PowerShell）
+
+仓库提供不需要管理员权限的 Go 安装与构建脚本：
 
 ```powershell
 .\scripts\install-go.ps1
-. .\scripts\env.ps1
-go version
-```
-
-脚本把 Go 解压到 %LOCALAPPDATA%\gostress-toolchain，不修改系统 PATH。
-
-### 2. 构建
-
-```powershell
 .\scripts\build.ps1
-# 或
-go build -o .\dist\gostress.exe .\cmd\gostress
+.\dist\crestload.exe serve
 ```
 
-### 3. 启动 Web UI
+工具链安装到 `%LOCALAPPDATA%\crestload-toolchain`，不修改系统 PATH。
+已有对应 Go 版本时，也可以直接构建：
 
 ```powershell
-.\dist\gostress.exe serve
-# gostress dev
-# web UI: http://127.0.0.1:8089
+go build -trimpath -o .\dist\crestload.exe .\cmd\crestload
+.\dist\crestload.exe serve
 ```
 
-浏览器打开 http://127.0.0.1:8089 。数据默认写入 .\data\ 。
+### Linux / macOS
 
-### 4. Headless 压测
+```bash
+go build -trimpath -o ./dist/crestload ./cmd/crestload
+./dist/crestload serve
+```
 
-先启动一个本地目标（用于演示/基准，另开终端）：
+构建脚本（`make build`、`scripts/build.ps1`）会用 `-ldflags` 写入版本号与提交号，
+`crestload version` 可直接看到；手工 `go build` 时版本显示为 `dev`。
+
+### 打开控制台
+
+浏览器访问 [http://127.0.0.1:8089](http://127.0.0.1:8089)。
+`serve` 默认只监听回环地址；绑定非回环接口必须显式加 `--allow-remote`，且没有任何内置鉴权。
+脚本、运行记录和报告默认保存在当前目录下的 `data/`，可通过 `--data-dir` 修改。
+
+### 运行第一个 CLI 场景
+
+先在一个终端启动仓库自带的演示服务：
+
+```bash
+go run ./examples/mockapi --listen 127.0.0.1:8080
+```
+
+在另一个终端校验并运行示例。下面使用 Linux / macOS 路径，Windows 对应 `.\dist\crestload.exe`：
+
+```bash
+./dist/crestload validate -f examples/shop.yaml
+./dist/crestload run -f examples/shop.yaml --base-url http://127.0.0.1:8080 --users 20 --spawn-rate 10 --duration 30s
+```
+
+该示例包含登录、商品浏览和结算流程。更多示例见 [examples](examples/)，
+场景语法见 [YAML 场景](docs/scenarios.md) 和 [Starlark API](docs/scripts.md)。
+
+## 部署
+
+三种方式产出的都是同一个单二进制，按“是否服务器常驻、是否需要局域网访问”挑一种即可。
+
+### Windows：便携版与安装包
+
+| 产物 | 用法 |
+| --- | --- |
+| `dist\crestload.exe` | 便携版：双击，或在 PowerShell 里执行 `.\crestload.exe serve`，不需要安装 |
+| `dist\Crestload-Setup-<version>.exe` | 安装包：用户级安装，带开始菜单 / 桌面快捷方式与卸载项，无需管理员 |
+
+构建：
 
 ```powershell
-.\dist\mockapi.exe --listen 127.0.0.1:8080
+.\scripts\build.ps1                            # 便携版 dist\crestload.exe
+.\scripts\build-installer.ps1 -Version 1.2.0   # 安装包（需要 Inno Setup 6）
 ```
 
-再运行：
+安装包默认装到 `%LOCALAPPDATA%\Programs\Crestload`，可选把 `crestload` 加入当前用户 PATH；
+卸载走“设置 → 应用”或开始菜单里的卸载项。从开始菜单启动时，数据目录是 `%USERPROFILE%\Documents\data`。
 
-```powershell
-# 校验脚本
-.\dist\gostress.exe validate -f .\examples\shop.yaml
+### Linux：直接部署（二进制 + systemd）
 
-# 100 VU / 每 VU 10 个并发
-.\dist\gostress.exe run -f .\examples\shop.yaml --base-url http://127.0.0.1:8080 --users 100 --spawn-rate 100 --duration 30s
+不依赖容器，把二进制装成系统服务，适合长期常驻并采集宿主指标的压测机：
 
-# HTTP + WebSocket 混合场景：分别指定两个目标 origin
-.\dist\gostress.exe run -f .\examples\multi-protocol.yaml `
-  --base-url http://192.0.2.20:8080 --ws-base-url ws://192.0.2.20:8080 --users 50 --duration 20s
+```bash
+# 1) 开发机交叉编译
+go build -trimpath -ldflags "-s -w" -o dist/crestload-linux-amd64 ./cmd/crestload
 
-# 本机压测能力自检（目标在进程内，共享 CPU，仅作基线）
-.\dist\gostress.exe selftest --users 100 --duration 10s
+# 2) 上传并在服务器上安装（创建用户、数据目录、systemd 单元与内核参数）
+scp dist/crestload-linux-amd64 root@<服务器>:/tmp/crestload
+scp -r deploy root@<服务器>:/tmp/crestload-deploy
+ssh root@<服务器> "sudo bash /tmp/crestload-deploy/install-linux.sh /tmp/crestload"
 
-# CI 门禁：阈值失败退出 99，并生成 JUnit 报告
-.\dist\gostress.exe run -f .\examples\shop.yaml --base-url http://127.0.0.1:8080 `
-  --users 100 --duration 30s --threshold "qps>=800" --report-junit dist\junit.xml
+# 3) 验证
+curl -fsS http://127.0.0.1:8089/api/v1/healthz
+systemctl status crestload --no-pager
 ```
 
-Starlark 示例：
+| 项目 | 路径 / 命令 |
+| --- | --- |
+| 二进制 | `/usr/local/bin/crestload` |
+| systemd 单元 | `/etc/systemd/system/crestload.service` |
+| 数据目录 | `/var/lib/crestload/data` |
+| 日志 | `journalctl -u crestload -f` |
+| 升级 | 覆盖二进制后 `systemctl restart crestload` |
 
-```powershell
-.\dist\gostress.exe validate -f .\examples\login.star
-.\dist\gostress.exe run -f .\examples\login.star --base-url http://127.0.0.1:8080 --users 20 --spawn-rate 20 --duration 30s
-```
+默认只监听 `127.0.0.1:8089`。需要局域网访问时，把单元里的 `--listen` 改成 `0.0.0.0:8089` 并追加 `--allow-remote`，
+再 `systemctl daemon-reload && systemctl restart crestload`；服务没有鉴权，必须放在反向代理或 SSH 隧道之后。
+不想用 systemd 时，直接 `./crestload serve --data-dir /data` 放进 tmux 或 nohup 也可以。细节见 [运维手册](docs/operations.md)。
 
-> 注意：不同示例使用不同 API 前缀，examples/mockapi 同时提供 /api/* 与 /v1/* 两套演示接口。
-
-### 5. Docker 部署（Linux 服务器）
+### Docker
 
 ```bash
 docker compose up -d --build
-# web UI: http://<服务器IP>:8089（容器内监听 0.0.0.0:8089，无鉴权，仅限可信局域网）
+docker compose logs -f crestload
 ```
 
-数据落在 `./data`，健康检查走 `GET /api/v1/healthz`；服务器拉不到 Go 工具链镜像时用
-`GOSTRESS_DOCKERFILE=Dockerfile.prebuilt docker compose up -d --build`（先 `make cross`）。
-完整说明见 [Docker 部署](docs/docker.md)。
+默认发布宿主机 `8089` 端口，并将 `./data` 挂载到容器内。
+**Web UI / API 没有内置鉴权：CLI 默认只监听本机，但 Compose 默认绑定所有网卡，请仅在可信网络使用。**
+跨网络访问应配置受保护的反向代理或 SSH 隧道。环境变量、预构建镜像与 host 网络配置见 [Docker 部署](docs/docker.md)。
 
-## Web 页面
+## Web 控制台
 
-| 路由 | 说明 |
-|---|---|
-| #/ | 压测配置：脚本、base_url、users/spawn_rate/duration、高级 HTTP、变量、seed |
-| #/scenario | 图形化场景构建器：事务/接口/连接/设置、校验、导出/导入、一键压测 |
-| #/scripts | 脚本管理：列表、编辑（行号）、上传、导出、校验、示例、删除 |
-| #/runs/{id} | 实时看板：QPS/TPS 分卡、P95/P99、请求/事务/错误表、5 张 SVG 图、健康横幅、停止/中止 |
-| #/host | 压测机系统监控：CPU/内存/磁盘/网络/IO/进程，1m/5m/15m 趋势，无需启动压测 |
-| #/history | 历史记录、报告、导出 ZIP、删除 |
-| #/report/{id} | 结束报告：图表、表格、配置、环境、健康事件 |
+| 页面 | 入口 | 作用 |
+| --- | --- | --- |
+| 概览 | `#/` | 选择脚本、设置目标与负载、启动单次运行，右侧实时显示压测机资源 |
+| 场景 | `#/scenario` | 图形化编排连接、接口与事务，配置加权、提取、断言、思考时间与 CSV 参数化 |
+| 脚本 | `#/scripts` | 编辑并校验 YAML / Starlark，预览执行计划，按迭代次数调试 |
+| 运行 | `#/runs/<run_id>` | 运行中的实时指标、当前事务与中止操作 |
+| 历史 | `#/history` | 运行筛选、分页、对比与批量导出 |
+| 压测机 | `#/host` | 主机 CPU、内存、磁盘、网络与进程资源趋势 |
+| 报告 | `#/report/<run_id>` | 单次运行的指标、错误样本、阈值结果与导出 |
+| 对比 | `#/compare/<run_a>/<run_b>` | 两次运行的指标差异与回归判断 |
 
-前端为原生 ES Modules + 手写 SVG，无 CDN、无构建步骤，由 go:embed 内嵌。
+界面是原生 ES Modules 加本地 ECharts，没有运行时构建步骤，深浅主题跟随本地偏好。
+下面是 2026-12-04 发布验证时的界面截图（示例场景 `shop.yaml` 压仓库自带的 `mockapi` 演示服务）：
 
-## 指标口径（必须区分）
+| 场景编排 | 脚本开发 |
+| --- | --- |
+| <img src="docs/screenshots/2026-12-04-release/scenario.png" width="100%"> | <img src="docs/screenshots/2026-12-04-release/scripts.png" width="100%"> |
+| **历史与批量操作** | **压测机资源** |
+| <img src="docs/screenshots/2026-12-04-release/history.png" width="100%"> | <img src="docs/screenshots/2026-12-04-release/host.png" width="100%"> |
 
-- **QPS**：目标侧有效 HTTP 请求吞吐 = (success + target_error) / elapsed；生成端错误不计入。
-- **TPS**：业务事务吞吐 = (success_transactions + target_error_transactions) / elapsed。
-- **generator_error**：压测机本地端口/句柄等资源错误，单列并排除在目标 QPS/TPS 失败率之外。
-- 若 flow 没有显式 transaction，整个 flow 迭代记一个自动事务 flow:<name>。
-- 延迟为客户端观测的完整请求/事务墙钟时间，详见 [docs/metrics.md](docs/metrics.md)。
+单次运行报告：
 
-## 项目结构
+<img src="docs/screenshots/2026-12-04-release/report.png" alt="运行报告" width="100%">
 
+更早阶段的验证截图保留在 `docs/screenshots/` 的其它目录，部分仍是改名前的视觉，只作证据留档。
+
+## 命令行与 CI
+
+| 命令 | 用途 |
+| --- | --- |
+| `crestload serve` | 启动 Web UI 和 REST / SSE API |
+| `crestload run` | 运行场景或脚本 |
+| `crestload validate` | 校验场景；`--print-plan` 输出执行计划 |
+| `crestload import` | 将 HAR / OpenAPI / cURL 转为场景 |
+| `crestload compare` | 比较两份报告并检测回归 |
+| `crestload selftest` | 测量本机生成能力基线 |
+| `crestload version` | 查看版本与构建信息 |
+
+`serve` 常用参数：
+
+| 参数 | 默认值 | 说明 |
+| --- | --- | --- |
+| `--listen` | `127.0.0.1:8089` | 监听地址，Web UI 与 API 共用 |
+| `--data-dir` | `./data` | 脚本、运行记录与报告的存放目录 |
+| `--allow-remote` | 关闭 | 允许绑定非回环地址；无鉴权，仅在可信网络或反向代理后使用 |
+| `--log-level` | `info` | `debug` / `info` / `warn` / `error` |
+| `--pprof` | 关闭 | 仅回环的 pprof 地址，例如 `127.0.0.1:6060` |
+| `--pprof-contention` | 关闭 | 额外采样 mutex / block 竞争，会增加每请求开销 |
+
+`run` 常用参数：
+
+| 参数 | 说明 |
+| --- | --- |
+| `--users` / `--spawn-rate` / `--duration` | 并发 VU、每秒启动数、运行时长（`0` 表示手动停止） |
+| `--iterations` | 完成 N 次迭代后停止，用于调试 |
+| `--executor` / `--stage` | 固定或分阶段 VU / 到达率，`--stage 200,30s` 可重复 |
+| `--base-url` / `--ws-base-url` / `--base-urls` | 覆盖目标地址；`--base-urls` 支持加权多目标 |
+| `--threshold` | 门禁表达式，例如 `failure_rate<0.01`，可重复 |
+| `--report` / `--report-html` / `--report-junit` | 导出报告 JSON、独立 HTML、JUnit XML |
+| `--out jsonl:PATH` / `--sample-rate` | 逐请求原始样本与采样率 |
+| `--env KEY=VALUE` / `--var KEY=VALUE` | 注入模板环境变量与运行变量 |
+| `--pprof` | 单次运行的 pprof 监听，仅回环 |
+
+完整参数与默认值见 `crestload run -h` 的输出，命令总览用 `crestload help`；负载模型见 [负载模型](docs/load-model.md)。
+
+在 CI 中检查失败率并生成 JUnit 报告：
+
+```bash
+./dist/crestload run -f examples/shop.yaml --base-url http://127.0.0.1:8080 --users 20 --duration 30s --threshold "failure_rate<0.01" --report-junit dist/junit.xml
 ```
-cmd/gostress          CLI: serve/run/validate/selftest/version
-internal/api          REST + SSE + 静态资源
-internal/control      单 active run 状态机、报告落盘
-internal/engine       VU、spawner、YAML 执行器、事务、协议 Host 指标
-internal/proto        WebSocket/MySQL/ClickHouse/Kafka 驱动与连接资源
-internal/scenario     YAML IR/解析/校验/模板/断言、v2 连接/接口/事务编译
-internal/script       Starlark 运行时
-internal/metrics      计数、HDR、1s 序列、快照
-internal/health       runtime/metrics 进程健康监控、预检
-internal/hostmon      系统级 CPU/内存/磁盘/网络/IO 采样、主机健康、预检
-internal/platform     Windows/Unix 资源上限
-internal/store        脚本与运行记录文件存储
-internal/runtime      YAML/Starlark 编译适配
-web/static            零构建前端
-examples/             示例脚本与 mockapi
-docs/                 场景/脚本/指标/API/运维/基准文档
+
+退出码：`0` 成功、`1` 执行错误、`2` 参数错误、`99` 阈值未通过、`108` 阈值触发提前中止。
+详细规则见 [阈值与 CI](docs/thresholds.md)、[报告与对比](docs/reporting.md)。
+
+## 如何读懂结果
+
+- **QPS**：目标请求吞吐，计入成功和目标侧错误；生成端资源错误单列。
+- **TPS**：完成的业务事务吞吐；一个事务可以包含多个请求，不能与 QPS 混用。
+- **延迟**：客户端观测的请求 / 事务耗时，提供分位数与 HTTP 阶段诊断。
+- **生成端健康**：压测机饱和时会标记 `generator_limited`；此时结果不能直接视为服务端容量上限。
+
+进程内 `selftest` 的目标与压测引擎共享 CPU，只适合做本机基线。
+容量结论需要结合目标侧指标、网络条件与生成端资源判断，详见 [指标口径](docs/metrics.md) 和 [可观测性](docs/observability.md)。
+
+## 数据与安全
+
+- **目录结构**：`--data-dir` 下 `scripts/` 保存脚本副本（`scr_` 前缀）、`runs/<run_id>/` 保存 `meta.json`、`report.json`、`script.txt` 与逐次快照，`tmp/` 是写入中间态。
+- **报告含什么**：报告会保留脚本全文、目标地址、连接配置与错误样本；用 `--env` 注入的口令可能出现在请求与错误信息里。分享或提交前请先检查内容。
+- **没有内置鉴权**：默认只监听回环地址；向局域网开放必须显式 `--allow-remote`。Compose 默认映射到所有网卡，只应部署在可信网络。
+- **仓库卫生**：`.gitignore` 已排除 `data/`、`output/`、运行日志与归档、证书私钥、`.env` 等本地产物；提交前执行 `git status --short --ignored=matching`，确认没有运行数据或凭据进入版本库。
+
+威胁模型与已知边界见 [安全说明](docs/SECURITY.md)。
+
+## 开发与验证
+
+前端使用原生 ES Modules 和本地 ECharts，生产构建不需要 npm 或 pnpm。
+开发时运行前端测试需要 Node.js 24 与 pnpm 10：
+
+```bash
+pnpm install --frozen-lockfile
+go test ./...
+go test -race ./...
+go vet ./...
+gofmt -l cmd internal examples
+node scripts/harness/check-all.mjs
 ```
 
-## 文档索引
+`make build`、`make check`、`make race`、`make harness`、`make cross`、`make docker` 覆盖常用流程；
+Windows 对应 `scripts/build.ps1`、`scripts/check.ps1`，二进制 E2E 用 PowerShell 7 执行 `scripts/e2e.ps1`。
+竞态检测需要可用的 C 编译器。Windows 安装包由 `scripts/build-installer.ps1` 调用 Inno Setup 6 的 `ISCC` 生成（便携版只需要 Go）。
 
-- [场景 YAML 语法（含 v2）](docs/scenarios.md)
-- [多协议连接与接口语义](docs/protocols.md)
-- [Starlark API](docs/scripts.md)
-- [阈值与 CI 门禁](docs/thresholds.md)
-- [指标与健康口径](docs/metrics.md)
-- [REST API / SSE](docs/api.md)
-- [架构](docs/architecture.md)
-- [运维手册](docs/operations.md)
-- [性能基线](docs/benchmarks.md)
-- [内部包契约](docs/internal-contracts.md)
-- [v1 验收记录](docs/acceptance.md)
-- [v1.1 UI 设计说明](docs/ui-design.md)
-- [v1.1 内部与前端契约](docs/v1.1-contract.md)
+`scripts/harness/check-all.mjs` 是仓库门禁：依赖方向、文件体积、裸日志、包与文件命名、文档链接与新鲜度、Go 与 UI 覆盖率（100%）。
+CI 在 Linux 上执行 gofmt / vet / `go test -race` / 构建，在 Ubuntu 与 Windows 上执行同一套 harness，另有交叉编译与每周文档新鲜度任务。
+覆盖率、架构依赖和文档规则的执行细节见 [强制检查](docs/enforcement/index.md)，前端说明见 [前端](docs/FRONTEND.md)。
 
-## 测试与质量
+## 仓库结构
 
-```powershell
-.\scripts\test.ps1     # go test ./...
-.\scripts\check.ps1    # gofmt + vet + test + race(若本机有 gcc) + build
-.\scripts\e2e.ps1      # 启动服务，脚本/运行/报告/导出/重启历史的二进制级 E2E
+```text
+cmd/crestload/     命令行入口（serve / run / validate / import / compare / selftest）
+internal/          引擎、协议驱动、指标、健康检查、存储、控制面与 REST / SSE API
+web/static/        内嵌 Web 控制台（零构建，含本地 ECharts）
+examples/          YAML / Starlark 示例与演示服务 mockapi
+scripts/           构建、检查、E2E 与 harness 门禁
+deploy/            容器入口与主机 sysctl 配置
+docs/              使用手册、设计文档、执行计划与验证报告
+.agents/           仓库内 agent skills（评审、门禁、文档维护）
+.github/           CI 工作流
 ```
 
-本机无 gcc 时 -race 不可用；仓库外可用便携 w64devkit（见 [docs/operations.md](docs/operations.md)）。
-Agent 开发入口见 [AGENTS.md](AGENTS.md) 与 [ARCHITECTURE.md](ARCHITECTURE.md)；知识库索引见
-[docs/README.md](docs/README.md)。
+## 常见问题
 
-~~~powershell
-node scripts/harness/check-all.mjs   # 分层/文件大小/日志/文档/Go 100%/前端测试门禁
-~~~
+**端口 8089 被占用怎么办？** 用 `--listen 127.0.0.1:8090` 换端口，或停掉占用进程。
 
-## 已知限制
+**QPS 上不去、延迟却很高？** 先确认压测机是否已被标记 `generator_limited`，再用 `crestload selftest` 测本机基线；端口耗尽、CPU 和 Wi-Fi 都可能成为瓶颈。
 
-- 初版为单机单进程；单目标 HTTP/1.1 并发连接受 Windows 临时端口（本机约 16,384）限制；更大并发需 v2 分布式/多源 IP。
-- 不兼容直接运行 Locust/Python locustfile.py；使用 YAML 或 Starlark。
-- 无 CSV 参数化、gRPC、鉴权（路线见 exec plan）；WebSocket/MySQL/CK/Kafka 已支持；
-  开环恒定 QPS 与阶段负载已支持。
-- 多协议不支持 mTLS/Kerberos/自定义 CA；Kafka 仅 produce/consume。
-- Web UI 无鉴权，默认只监听 127.0.0.1；**不要直接暴露公网**。
-- Starlark 解释器有 CPU 开销；极限吞吐优先 YAML（健康监控会暴露脚本开销）。
+**Docker 里访问不到界面？** Compose 已把端口映射到宿主机所有网卡并传入 `--allow-remote`，检查防火墙与端口占用；跨网访问请走反向代理或 SSH 隧道。
 
-## License
+**报告太大？** 降低 `--sample-rate`、限制 `--raw-max-mb`，或不用 `--out` 关闭逐请求样本。
 
-未指定许可证；使用前请与仓库所有者确认。
+**能多机分布式压测吗？** 当前是单机单进程工具，同一实例只允许一个活动运行，不提供分布式调度。
+
+**Windows 上没有 make？** 直接用 `scripts/build.ps1`、`scripts/check.ps1`，它们只依赖 PowerShell 与仓库工具链。
+
+## 文档与边界
+
+- [文档索引](docs/README.md) · [架构](ARCHITECTURE.md) · [REST / SSE API](docs/api.md)
+- [数据参数化](docs/datasets.md) · [导入场景](docs/importing.md) · [运行维护](docs/operations.md)
+- [安全说明](docs/SECURITY.md) · [已知技术债务](docs/exec-plans/tech-debt-tracker.md)
+- [名称迁移说明](docs/operations.md#crestload-名称迁移)
+
+当前为单机单进程工具，同一实例只允许一个活动运行；不提供分布式负载调度，
+也不直接运行 Locust 的 Python 脚本。不同协议的认证、连接和安全能力请以协议文档为准。
+历史基准属于特定环境的测量记录，不代表所有机器或网络条件下的性能承诺。
+
+## 贡献
+
+- 开工前阅读 [AGENTS.md](AGENTS.md) 与 [架构](ARCHITECTURE.md)：仓库是唯一事实来源，非平凡改动先写执行计划。
+- 提交 PR 时附上真实命令与退出码，`node scripts/harness/check-all.mjs` 应全绿，新增或修改代码需满足 100% 单测覆盖。
+- 不要提交 `data/`、`output/`、运行日志、证书私钥，以及含内网地址或真实目标的报告与截图。
+
+## 许可证
+
+本仓库尚未指定项目许可证。公开源码不等于授予开源许可；发布者需在正式开放使用前确定许可条款。
+若计划以开源方式发布，请在仓库根目录补充 `LICENSE`（例如 Apache-2.0 或 MIT）并同步修改本节。
+第三方组件保留各自许可证，例如 [ECharts 许可证](web/static/vendor/echarts/LICENSE)。

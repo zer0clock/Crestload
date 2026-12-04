@@ -3,3 +3,8 @@
 *.go text eol=lf
 *.sh text eol=lf
 *.md text eol=lf
+
+# Windows 安装包资源：必须按原字节保存（.iss 为 UTF-8 BOM + CRLF）。
+*.ico binary
+*.iss binary
+*.isl binary

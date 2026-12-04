@@ -2,6 +2,14 @@
 
 完成并验证过的计划归档于此。最近归档：
 
+- [2026-12-04 品牌图标替换](2026-12-04-brand-icon.md) — 侧栏品牌标记与 favicon 共用本地峰形 PNG；深浅主题、内嵌资源 HTTP 验证、check.ps1、harness 7/7 与 PowerShell 7 E2E 通过。
+
+- [2026-12-04 历史页全选、分页与批量操作](2026-12-04-history-pagination.md) — 服务端 status/q 筛选、15/30/50/100/自定义分页、全选当前页与跨页选择、批量删除/导出；Go 改动包 100%、UI 26 文件四维 100%、check.ps1 + harness 7/7；服务器容器 healthy，API 与真实浏览器 CDP 验证通过。见[截图](../../screenshots/history-pagination-dark.png)。
+
+- [2026-12-03 QPS 抖动三处修复](2026-12-03-qps-jitter-fixes.md) — `Deps.Raw` 接线（TD-051）、Tick 时间戳在健康采样后取（TD-050）、业务图过滤 partial 桶（TD-052）；三处用例修复前失败/修复后通过，check.ps1 与 harness 7/7 通过；5000 VU 本地与服务器实测，QPS 平台由链路/靶机决定。见[报告](../../reports/2026-12-03-qps-jitter-verification.md)。
+
+- [2026-12-01 修复取消事务计成功与 current 部分秒](2026-12-01-fix-cancelled-tx-and-current-rate.md) — 父上下文取消时 `EndTransaction` 不落账（TD-046）；新增 `TickFinal`/`SeriesPoint.Partial`，current 只平均完整秒（TD-045）；`go test`/`-race`/`vet`/gofmt、check.ps1、harness 7/7 通过，改动包 100% 覆盖；本地负对照复跑：`requests=0`、`tps.total=0`、series 尾点 `partial=true`。
+
 - [2026-12-01 单机 HTTP 与 WebSocket 效率](2026-11-30-http-ws-efficiency.md) — 500 VU 三对对照每核成功吞吐提高 6.19%，补齐 WS 本地错误退避与计数。
 
 - [2026-11-30 压测机容量：5000 并发下的生成端自保与主机调优](2026-11-30-load-generator-capacity.md) — 可控复现确认端口耗尽后 98.44% CPU 在内核 `syscall.connect`（约 20ms/次失败）；预检按常驻 socket+churn 计费、shed 风暴窗/10s 上限/释放空闲连接、`--pprof-contention`；应用 sysctl（64,512 端口/tw_reuse=1）后 5000 VU × 602s：生成端错误 0、local_socket 0、shed 0、均值 1.00 核、validity=true；门禁与覆盖率全绿。

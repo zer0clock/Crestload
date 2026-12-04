@@ -9,7 +9,7 @@
 |---|---|---|---|
 | mysql | host, user, database | port=3306；password；params；tls=disabled/true/skip-verify；max_open=32；max_idle=8；conn_max_lifetime_ms=300000；dial_timeout_ms=5000 | 每 run 一个 database/sql 池 |
 | clickhouse | base_url | database；username；password；headers；params；tls_skip_verify=false | 使用 ClickHouse HTTP 接口，响应 JSON |
-| kafka | brokers | client_id=gostress；tls_skip_verify=false；sasl.mechanism=plain/scram-sha-256/scram-sha-512；sasl.username/password；acks=all/1/0；dial_timeout_ms=5000 | producer 每 run 共享；consumer 每 VU |
+| kafka | brokers | client_id=crestload；tls_skip_verify=false；sasl.mechanism=plain/scram-sha-256/scram-sha-512；sasl.username/password；acks=all/1/0；dial_timeout_ms=5000 | producer 每 run 共享；consumer 每 VU |
 
 - 连接名唯一、≤120 字符；一个连接恰好一个匹配 kind 的配置块。
 - 字符串字段只允许 {{env.X}}（可带默认值）；禁止 {{vu.*}}/{{vars.*}}/{{run.*}}。
@@ -100,7 +100,7 @@ base_urls:
 
 ## gRPC（v2）
 
-gRPC 是二进制协议，gostress 支持**一元调用**，请求体用 protojson，响应同样转 JSON，
+gRPC 是二进制协议，crestload 支持**一元调用**，请求体用 protojson，响应同样转 JSON，
 因此断言、提取、分组与 HTTP 一致。
 
 ~~~yaml
@@ -163,7 +163,7 @@ connections:
       password: "{{env.PG_PASSWORD}}"
       database: load
       sslmode: require            # disable|allow|prefer|require|verify-ca|verify-full
-      params: {application_name: gostress-load}
+      params: {application_name: crestload-load}
       max_open: 16
       max_idle: 4
       conn_max_lifetime_ms: 300000
@@ -269,7 +269,7 @@ transactions:
 - **publish**：QoS 0 直接返回；QoS 1 等待 PUBACK。响应 body 为空（可用 group/指标观测）。
 - **subscribe**：SUBSCRIBE → SUBACK，等待下一条 PUBLISH，body 为消息 payload；
   QoS 1 投递会回 PUBACK；SUBACK 拒绝（0x80）报错。
-- 连接按 VU 复用（client id `gostress-<vu>-<seq>`），网络错误丢弃并重连一次。
+- 连接按 VU 复用（client id `crestload-<vu>-<seq>`），网络错误丢弃并重连一次。
 - CONNACK 拒绝（鉴权/配额）→ `mqtt_connack` target_error；拨号/握手失败 → `mqtt_dial` generator_error；
   超时/取消按网络分类（取消保持中性）。
 - 限制：暂不支持订阅多主题、持久会话与 QoS 2。
@@ -286,7 +286,7 @@ connections:
     kind: rocketmq
     rocketmq:
       name_server: ["rmq-ns:9876"]
-      group: gostress-load
+      group: crestload-load
       access_key: "{{env.RMQ_AK}}"
       secret_key: "{{env.RMQ_SK}}"
       namespace: ""            # 可选

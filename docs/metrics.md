@@ -1,6 +1,6 @@
 # 指标与生成端健康口径（internal/metrics、internal/health、internal/platform）
 
-本文说明 gostress 运行期指标的统计口径、快照字段来源，以及生成端健康状态的判定规则。
+本文说明 crestload 运行期指标的统计口径、快照字段来源，以及生成端健康状态的判定规则。
 实现位置：
 
 - `internal/metrics`：请求/事务计数、HDR 延迟、1 秒序列、错误采样、快照。
@@ -38,7 +38,9 @@ outcome 只有三种，分别累计：
 - `total = success + target_errors + generator_errors`
 - `Avg = (success + target_errors) / elapsed_seconds`（实际 elapsed，最终报告用 `FinalSnapshot` 的精确时长）
 - `SuccessAvg = success / elapsed_seconds`
-- `Current = 最近 10 个完整 1 秒桶的 QPS 值平均`；不足 10 个时按已有桶平均；还没有 Tick 的桶时为 0
+- `Current = 最近 10 个完整 1 秒桶的 QPS 值平均`；不足 10 个时按已有桶平均；还没有 Tick 的桶时为 0。
+  收尾时控制层用 `TickFinal` 关闭最后一个不完整桶，该点标记 `partial=true`，**不进入 current 窗口**；
+  它的请求/事务仍计入 totals 与 series 尾点
 - `FailureRate = (target_errors + generator_errors) / total`（total 为 0 时为 0）
 
 TPS 公式与 QPS 完全相同，只是数据源为事务。
@@ -59,9 +61,14 @@ TPS 公式与 QPS 完全相同，只是数据源为事务。
 
 ## 3. 时间序列（1 秒桶）
 
-引擎每秒调用一次 `Tick(now, gen)`：
+控制层每秒调用一次 `Tick(now, gen)`；运行停止时调用一次 `TickFinal(now, gen)`。
+`now` 必须是**区间关闭时刻**：调用方先完成健康采样，再取时间戳并立即调用，使本桶计数与 `dt`
+覆盖同一窗口（旧实现沿用 ticker 时间戳，健康采样变慢时分子与分母错位，见 TD-050）：
 
 - 关闭当前区间：交换并清零所有区间计数与区间直方图；追加一个 `model.SeriesPoint`。
+- `TickFinal` 与 `Tick` 共用同一实现，只是把点标记为 `Partial=true`：它覆盖不足一整秒，
+  因此 current 速率只平均非 partial 的点（见 §1 速率），业务图表也不绘制 partial 点
+  （`web/static/js/chart-data.js` 的 `runBusinessRows`）。
 - `T`：距运行开始的整秒数。
 - `QPS/QPSuccess/TPS/TPSSuccess`：本桶计数 / 本桶实际时长（正常为 1s，边界抖动按实际时长归一）。
 - `TargetErrors/GeneratorErrors`：本桶请求侧的对应计数。
@@ -159,7 +166,7 @@ TPS 公式与 QPS 完全相同，只是数据源为事务。
 3. `base_url`、`ws_base_url` 主机 DNS（各 3 秒超时；IP 字面量跳过解析）；
 4. 平台资源信息（level=info）。
 
-`Environment()` 返回 hostname、os/arch、CPUs、Go 版本、`internal/version` 的 gostress 版本、
+`Environment()` 返回 hostname、os/arch、CPUs、Go 版本、`internal/version` 的 crestload 版本、
 启动时间与平台 limits（`limits` map，含 dynamic_ports / max_open_files / 平台 Detail）。
 
 ## 8. 平台资源（internal/platform）
@@ -246,7 +253,7 @@ hostmon 内部阈值（当前不可配置）：
 
 规则：
 
-- SystemSnapshot.Health 是主机系统级状态；GeneratorSnapshot.State 仍是 gostress
+- SystemSnapshot.Health 是主机系统级状态；GeneratorSnapshot.State 仍是 crestload
   进程级状态（CPU/GC/调度）。
 - 运行结束若主机为 critical：Quality.GeneratorLimited=true，并写入人类可读 note；
   warn 只写 note。

@@ -9,7 +9,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestNewValidationAndDefaults(t *testing.T) {

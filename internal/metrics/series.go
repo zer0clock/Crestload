@@ -5,12 +5,23 @@ import (
 
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Tick closes the current one-second interval, appends a series point and
 // returns it. gen is the latest generator health sample.
 func (c *Collector) Tick(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint {
+	return c.tick(now, gen, false)
+}
+
+// TickFinal closes the last interval of a stopping run. The point is marked
+// Partial so current rates only average complete one-second buckets; run totals
+// and the series tail still include it.
+func (c *Collector) TickFinal(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint {
+	return c.tick(now, gen, true)
+}
+
+func (c *Collector) tick(now time.Time, gen model.GeneratorSnapshot, partial bool) model.SeriesPoint {
 	reqSuccess := c.intervalReqSuccess.Swap(0)
 	reqTarget := c.intervalReqTarget.Swap(0)
 	reqGenerator := c.intervalReqGenerator.Swap(0)
@@ -89,6 +100,7 @@ func (c *Collector) Tick(now time.Time, gen model.GeneratorSnapshot) model.Serie
 		MutexWaitMS:       gen.MutexWaitMS,
 		LocalSocketErrors: c.intervalLocalSocketErrors.Swap(0),
 		ShedIterations:    c.intervalShedIterations.Swap(0),
+		Partial:           partial,
 	}
 	if gen.System != nil {
 		sp := gen.System.ToPoint(0)
@@ -117,6 +129,23 @@ func (c *Collector) Series() []model.SeriesPoint {
 	return out
 }
 
+// completeWindow returns the last n complete (non-partial) series points. The
+// final bucket of a run covers less than a full second, so averaging it with
+// complete buckets would give that fraction a full second's weight.
+func completeWindow(series []model.SeriesPoint, n int) []model.SeriesPoint {
+	out := make([]model.SeriesPoint, 0, n)
+	for i := len(series) - 1; i >= 0 && len(out) < n; i-- {
+		if series[i].Partial {
+			continue
+		}
+		out = append(out, series[i])
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	return out
+}
+
 // buildRate assembles a model.Rate. Current rates average the last ten complete
 // one-second buckets; averages use the actual elapsed run time.
 func buildRate(total, success, target, generator int64, elapsedSeconds float64, series []model.SeriesPoint, pick func(model.SeriesPoint) (float64, float64)) model.Rate {
@@ -133,10 +162,7 @@ func buildRate(total, success, target, generator int64, elapsedSeconds float64, 
 		rate.Avg = float64(success+target) / elapsedSeconds
 		rate.SuccessAvg = float64(success) / elapsedSeconds
 	}
-	window := series
-	if len(window) > currentRateBuckets {
-		window = window[len(window)-currentRateBuckets:]
-	}
+	window := completeWindow(series, currentRateBuckets)
 	if len(window) > 0 {
 		var current, currentSuccess float64
 		for _, point := range window {

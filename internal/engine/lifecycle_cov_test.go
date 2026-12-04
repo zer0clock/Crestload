@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func waitCond(t *testing.T, cond func() bool, timeout time.Duration) {

@@ -4,15 +4,16 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/control"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 	limit, offset := parsePaging(r)
-	items, total, err := s.opts.Manager.List(limit, offset)
+	items, total, err := s.opts.Manager.List(limit, offset, parseRunFilter(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "store_error", err.Error())
 		return
@@ -21,6 +22,14 @@ func (s *Server) handleListRuns(w http.ResponseWriter, r *http.Request) {
 		items = []model.RunSummary{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "total": total})
+}
+
+func parseRunFilter(r *http.Request) model.RunListFilter {
+	query := r.URL.Query()
+	return model.RunListFilter{
+		Status: strings.TrimSpace(query.Get("status")),
+		Query:  strings.TrimSpace(query.Get("q")),
+	}
 }
 
 func (s *Server) handleStartRun(w http.ResponseWriter, r *http.Request) {

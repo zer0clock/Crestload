@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 var errCheckFailed = errors.New("plain check failure")
@@ -40,7 +40,7 @@ func TestHostDoSuccessDerivedName(t *testing.T) {
 	if resp.Body != nil {
 		t.Fatalf("uncaptured body = %q, want nil", resp.Body)
 	}
-	if !strings.HasPrefix(userAgent, "gostress/") {
+	if !strings.HasPrefix(userAgent, "crestload/") {
 		t.Fatalf("user agent = %q", userAgent)
 	}
 	reqs, _, errs := rec.snapshot()

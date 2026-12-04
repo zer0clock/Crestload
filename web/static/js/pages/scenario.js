@@ -690,7 +690,7 @@ export function scenarioPage(container, ctx) {
       : '';
     return listEditor('Brokers', path + '.brokers', block.brokers, 'host:port') +
       '<div class="sc-form-grid">' +
-      textField('Client ID', path + '.client_id', block.client_id || 'gostress') +
+      textField('Client ID', path + '.client_id', block.client_id || 'crestload') +
       selectField('Acks', path + '.acks', block.acks || 'all', [{ value: 'all', label: 'all' }, { value: '1', label: '1' }, { value: '0', label: '0' }]) +
       textField('拨号超时（毫秒）', path + '.dial_timeout_ms', block.dial_timeout_ms || 5000, { type: 'number', min: 100, max: LIMITS.timeoutMax }) +
       '</div>' +

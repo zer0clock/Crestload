@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestHTTPArgumentMapping(t *testing.T) {

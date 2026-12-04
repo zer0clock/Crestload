@@ -23,22 +23,22 @@ def target_window(a, b):
     }
 
 
-def p95_gostress(d):
+def p95_crestload(d):
     http = [r["p95_ms"] for r in d.get("requests", []) if r["name"].startswith("http")]
     ws = [r["p95_ms"] for r in d.get("requests", []) if r["name"].startswith("ws")]
     return (max(http) if http else 0, max(ws) if ws else 0)
 
 
-def parse_gostress(out):
+def parse_crestload(out):
     qps = tps = errs = 0.0
     hp = wp = 0.0
     count = 0
-    for p in glob.glob(os.path.join(out, "gostress-*.json")):
+    for p in glob.glob(os.path.join(out, "crestload-*.json")):
         d = json.load(open(p))
         qps += d["qps"]["avg"]
         tps += d["tps"]["avg"]
         errs += d["qps"].get("target_errors", 0) + d["qps"].get("generator_errors", 0)
-        a, b = p95_gostress(d)
+        a, b = p95_crestload(d)
         hp = max(hp, a)
         wp = max(wp, b)
         count += d["qps"].get("total", 0)
@@ -142,7 +142,7 @@ def parse_jmeter(out, duration):
 
 def main():
     rows = []
-    for tool in ["gostress", "k6", "locust", "jmeter"]:
+    for tool in ["crestload", "k6", "locust", "jmeter"]:
         levels = []
         for d in os.listdir(os.path.join(BASE, tool)) if os.path.isdir(os.path.join(BASE, tool)) else []:
             if d.isdigit() and os.path.exists(os.path.join(BASE, tool, d, "meta.json")):
@@ -154,8 +154,8 @@ def main():
                 continue
             m = json.load(open(mp))
             s = m.get("summary", {})
-            if tool == "gostress":
-                r = parse_gostress(out)
+            if tool == "crestload":
+                r = parse_crestload(out)
             elif tool == "k6":
                 r = parse_k6(out, m["duration"])
             elif tool == "jmeter":

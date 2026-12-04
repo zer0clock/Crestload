@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func failed(class string, err error) *exec.HTTPResponse {

@@ -1,6 +1,6 @@
 import { test, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { API_BASE, ApiError, api, exportUrl, hostStreamUrl, streamUrl } from '../static/js/api.js';
+import { API_BASE, ApiError, api, exportManyUrl, exportUrl, hostStreamUrl, streamUrl } from '../static/js/api.js';
 
 const originalFetch = globalThis.fetch;
 let calls = [];
@@ -87,7 +87,7 @@ test('request maps network failures to ApiError but rethrows aborts', async () =
     assert.ok(error instanceof ApiError);
     assert.equal(error.code, 'network_error');
     assert.equal(error.url, API_BASE + '/x');
-    assert.match(error.message, /无法连接 gostress 服务（boom）/);
+    assert.match(error.message, /无法连接 Crestload 服务（boom）/);
     return true;
   });
   installFetch(() => {
@@ -229,4 +229,6 @@ test('stream/export URLs encode ids and match the API base', () => {
   assert.equal(streamUrl('a/b'), '/api/v1/runs/a%2Fb/stream');
   assert.equal(hostStreamUrl(), '/api/v1/host/stream');
   assert.equal(exportUrl('a/b'), '/api/v1/runs/a%2Fb/export.zip');
+  assert.equal(exportManyUrl(['a/b', 'c']), '/api/v1/runs/export.zip?ids=a%2Fb,c');
+  assert.equal(exportManyUrl('not-an-array'), '/api/v1/runs/export.zip?ids=');
 });

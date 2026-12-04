@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 const defaultMaxBodyBytes = 4 << 20
@@ -219,14 +219,21 @@ func (h *vuHost) BeginTransaction(ctx context.Context, name string) error {
 	return nil
 }
 
-func (h *vuHost) EndTransaction(_ context.Context, outcome model.Outcome) {
+func (h *vuHost) EndTransaction(ctx context.Context, outcome model.Outcome) {
 	if h.tx == nil {
 		return
 	}
 	elapsed := time.Since(h.tx.start)
-	h.eng.cfg.Recorder.RecordTransaction(h.tx.name, outcome, elapsed)
-	h.pushRawTransaction(h.tx.name, outcome, elapsed)
-	h.recordGroupTransaction(h.tx.group, h.tx.name, outcome, elapsed)
+	// A cancelled parent context means the iteration was aborted before the
+	// transaction finished; the protocol layer already skipped the request
+	// count. Recording a completed transaction here would inflate TPS with
+	// work that never completed, so the sample is dropped. The open
+	// transaction is still cleared so a later iteration can start cleanly.
+	if ctx.Err() == nil {
+		h.eng.cfg.Recorder.RecordTransaction(h.tx.name, outcome, elapsed)
+		h.pushRawTransaction(h.tx.name, outcome, elapsed)
+		h.recordGroupTransaction(h.tx.group, h.tx.name, outcome, elapsed)
+	}
 	h.tx = nil
 }
 

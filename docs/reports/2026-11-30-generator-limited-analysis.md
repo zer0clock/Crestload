@@ -1,6 +1,6 @@
 # 压测机（生成端）先受限的根因分析
 
-> 样本：`服务器压测日志/run_20261130_000409_f8b64b689d.zip`（report.json / series.csv / errors.csv）。
+> 样本：运行归档 `run_20261130_000409_f8b64b689d.zip`（report.json / series.csv / errors.csv），含内网地址与主机信息，未随仓库发布。
 > 结论只使用该归档内的数据，全部可复算。
 
 ## 1. 运行画像
@@ -8,7 +8,7 @@
 | 项 | 值 |
 |---|---|
 | 平台 | Linux 容器（hostname `container-host`），16 逻辑核，容器网段 172.19.0.2（bridge） |
-| gostress | dev，go1.27.4 |
+| crestload | dev，go1.27.4 |
 | 负载 | users=10000，spawn_rate=100/s，duration=300s（实际 286s） |
 | 目标 | `http://192.0.2.107:8080`（开发机，与压测机不同机） |
 | 拓扑 | 压测机 = 服务器 192.0.2.123（i7-12650H / 16 线程 / 31.8GB，容器）；目标 = 192.0.2.107。2026-11-30 部署核对确认两台机器相同硬件型号，但**不是同一台** |
@@ -35,7 +35,7 @@
 
 旧的预检只比较 `users` 与端口总数（10000 < 28232 → 不告警），因此这个必现的失败在开跑前是静默的。
 
-因为目标与压测机是**两台不同的机器**，容器里那 16 核的 99% 全部由 gostress 进程自己烧掉，不存在「和被测服务抢 CPU」的解释。
+因为目标与压测机是**两台不同的机器**，容器里那 16 核的 99% 全部由 crestload 进程自己烧掉，不存在「和被测服务抢 CPU」的解释。
 
 ## 4. 为什么生成端 CPU 被打满
 
@@ -63,7 +63,7 @@
 .\dist\mockapi.exe --listen 127.0.0.1:19200 --delay-ms 12000
 
 # 终端 2：3000 VU × 120s，churn = 3000/5 = 600 条/秒 → 需要 36k 端口 > 28k
-.\dist\gostress.exe run -f examples/benchmark.yaml --base-url http://127.0.0.1:19200 --users 3000 --spawn-rate 300 --duration 120s --timeout 5s --report dist\bottleneck.json
+.\dist\crestload.exe run -f examples/benchmark.yaml --base-url http://127.0.0.1:19200 --users 3000 --spawn-rate 300 --duration 120s --timeout 5s --report dist\bottleneck.json
 ```
 
 ### 实测（2026-11-30，Windows 11 + 本机 mockapi）

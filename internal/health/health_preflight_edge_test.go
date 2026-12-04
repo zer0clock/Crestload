@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestDNSWarningSkipsUnparseableURLs(t *testing.T) {
@@ -34,7 +34,7 @@ func (f fakeTempFile) Close() error { return f.err }
 func TestPreflightTempFileCreateFailure(t *testing.T) {
 	original := createTempFile
 	createTempFile = func(dir, pattern string) (tempFile, error) {
-		if !strings.Contains(pattern, ".gostress-preflight-") {
+		if !strings.Contains(pattern, ".crestload-preflight-") {
 			t.Fatalf("temp pattern = %q, want the preflight prefix", pattern)
 		}
 		return nil, errors.New("create denied")
@@ -57,7 +57,7 @@ func TestPreflightTempFileCreateFailure(t *testing.T) {
 
 func TestPreflightTempFileCloseFailure(t *testing.T) {
 	dir := t.TempDir()
-	name := filepath.Join(dir, ".gostress-preflight-test")
+	name := filepath.Join(dir, ".crestload-preflight-test")
 	original := createTempFile
 	createTempFile = func(string, string) (tempFile, error) {
 		return fakeTempFile{name: name, err: errors.New("close denied")}, nil

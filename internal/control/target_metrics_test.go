@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 type fakeTargetScraper struct {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // waitRunsIdle blocks until the single active-run slot is free so a follow-up

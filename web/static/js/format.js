@@ -338,7 +338,7 @@ export function fmtPctShort(fraction, fallback = '—') {
 
 /**
  * Compact mount point for display: Windows drive roots ("C:\Users\..." -> "C:") and
- * long Unix paths ("/var/lib/gostress/data" -> "/var/.../data" is still noisy, so
+ * long Unix paths ("/var/lib/crestload/data" -> "/var/.../data" is still noisy, so
  * only the first segment plus last segment is kept). Full path stays in the title.
  */
 export function fmtMount(mount, fallback = '—') {

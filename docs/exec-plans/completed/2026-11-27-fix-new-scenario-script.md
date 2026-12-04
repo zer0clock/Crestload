@@ -74,7 +74,7 @@
 | `node scripts/harness/check-all.mjs` | **7/7 组 PASS，exit 0**（第 3 次运行；前两次见下方 flakes） |
 | `pwsh -NoProfile -File scripts/check.ps1` | gofmt/vet/test/race/build/cross 全通过，exit 0 |
 | `pwsh -NoProfile -File scripts/e2e.ps1` | **E2E PASS**，exit 0（临时端口，未占用 8089） |
-| 重建 + 重启 8089 | `dist/gostress.exe` 12:40:45 重建；重启后 pid 15620，health ok；线上 `/js/app.js` 10 条路由、无 `/new` 静态路由，`/js/router.js` 含同目标短路，`/js/pages/scripts.js` 含 `.value` 注入 |
+| 重建 + 重启 8089 | `dist/crestload.exe` 12:40:45 重建；重启后 pid 15620，health ok；线上 `/js/app.js` 10 条路由、无 `/new` 静态路由，`/js/router.js` 含同目标短路，`/js/pages/scripts.js` 含 `.value` 注入 |
 | 线上 jsdom 冒烟（真实 HTTP） | 新建场景→保存→重新打开（v2 JSON）通过；新建脚本（名称含 `<>&"`、内容含引号/`<`/`&`/前导换行）→保存，服务端内容与原文逐字节一致；重新打开编辑器 `.value` 与原文一致、无 `&quot;`/`&amp;`；测试数据已删除（data/scripts 仍为 6 个示例） |
 
 测试先行证据：修复前定向跑 `router.test.js`+`scripts.test.js`+`report.test.js` 恰好 3 个新/改用例失败（replace 守卫、编辑器原文、报告文案），修复后全绿。

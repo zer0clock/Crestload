@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 type kafkaProduceResult struct {
@@ -83,7 +83,7 @@ func (v *VU) doKafkaConsume(ctx context.Context, req *exec.ProtocolRequest, conn
 	minRecords := kreq.MinRecords
 	group := kreq.Group
 	if group == "" {
-		group = fmt.Sprintf("gostress-%s-vu%d", v.rt.runID, v.id)
+		group = fmt.Sprintf("crestload-%s-vu%d", v.rt.runID, v.id)
 	}
 	start := time.Now()
 	consumer, err := v.getConsumer(conn, group, kreq.Topic, kreq.Start)

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // TestProcessCPUCounterDoesNotAlternate reproduces the artifact seen in the

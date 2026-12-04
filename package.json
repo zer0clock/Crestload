@@ -1,9 +1,9 @@
 {
-  "name": "gostress-web-tests",
+  "name": "crestload-web-tests",
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "Node unit tests for the zero-build gostress web UI (web/static/js).",
+  "description": "Node unit tests for the zero-build Crestload web UI (web/static/js).",
   "scripts": {
     "test:web": "node --test --test-force-exit \"web/test/**/*.test.js\"",
     "test:web:coverage": "node web/test/check-coverage.mjs"

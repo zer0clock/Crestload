@@ -44,7 +44,7 @@ func TestRSSMBWindows(t *testing.T) {
 }
 
 func TestReadRegistryDWORDMissingValue(t *testing.T) {
-	if _, err := readRegistryDWORD(regPathTCPIP, "GostressMissingValue"); err == nil {
+	if _, err := readRegistryDWORD(regPathTCPIP, "CrestloadMissingValue"); err == nil {
 		t.Fatal("expected an error for a missing registry value")
 	}
 }

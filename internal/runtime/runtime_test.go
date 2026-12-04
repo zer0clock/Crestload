@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestValidateDialects(t *testing.T) {
@@ -29,7 +29,7 @@ func TestValidateDialects(t *testing.T) {
 func TestCompileYAMLBaseURL(t *testing.T) {
 	cfg := model.DefaultRunConfig()
 	cfg.Normalize()
-	src := "version: 1\ndefaults:\n  base_url: \"{{env.GOSTRESS_TEST_BASE|http://127.0.0.1:1234}}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
+	src := "version: 1\ndefaults:\n  base_url: \"{{env.CRESTLOAD_TEST_BASE|http://127.0.0.1:1234}}\"\nflows:\n  - name: f\n    steps:\n      - request: {method: GET, path: /}\n"
 	compiled, err := Compile(model.Script{Name: "demo", Type: model.ScriptTypeYAML, Content: src}, cfg, func(string) string { return "" })
 	if err != nil {
 		t.Fatal(err)

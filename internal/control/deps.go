@@ -4,15 +4,17 @@ import (
 	"log/slog"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/engine"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 // Collector is the metrics sink/aggregator used by the manager.
 type Collector interface {
 	engine.Recorder
 	Tick(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint
+	// TickFinal closes the last, partial interval of a stopping run.
+	TickFinal(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint
 	Snapshot(now time.Time, includeSeries bool) model.Snapshot
 	FinalSnapshot(now time.Time) model.Snapshot
 	Series() []model.SeriesPoint

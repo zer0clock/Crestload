@@ -24,7 +24,7 @@
 2. Go 覆盖率：api/control/store/model
 3. Go 覆盖率：engine/scenario/script/runtime
 4. Go 覆盖率：health/hostmon/metrics/platform/version
-5. Go 覆盖率：cmd/gostress、examples/mockapi、web embed（main 例外需登记）
+5. Go 覆盖率：cmd/crestload、examples/mockapi、web embed（main 例外需登记）
 6. 前端 Node 测试与覆盖率；纯逻辑 100%，DOM/ECharts 例外逐文件记录
 7. Harness 脚手架：docs/AGENTS/ARCHITECTURE/.harness.json/scripts/skills/CI
 8. 全量验证：go test、race、覆盖率、harness:check、e2e、交叉编译

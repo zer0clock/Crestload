@@ -3,7 +3,7 @@ package report
 import (
 	"math"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // defaultCapacityWindow is how many consecutive 1s buckets must hold the SLO.

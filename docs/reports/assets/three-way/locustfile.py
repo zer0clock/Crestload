@@ -1,6 +1,6 @@
-"""Locust translation of loadtest/gostress.yaml.
+"""Locust translation of loadtest/crestload.yaml.
 
-Each Locust user mirrors a gostress VU: it picks one of four transactions by
+Each Locust user mirrors a crestload VU: it picks one of four transactions by
 weight 3:1:3:1, keeps one HTTP keep-alive session and two persistent WebSocket
 connections, and sleeps 10-30 ms (HTTP) or 5-20 ms (WS) after each transaction.
 Locust has no built-in WebSocket client, so WSConn below is a minimal RFC 6455

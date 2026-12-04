@@ -1,6 +1,6 @@
 # 报告、对比与容量
 
-报告是运行结束后的固定资产。gostress 输出三种形态：JSON（机器/持久化）、自查 HTML
+报告是运行结束后的固定资产。crestload 输出三种形态：JSON（机器/持久化）、自查 HTML
 （人看/分享）、JUnit XML（CI 门禁）。另外提供 `compare` 子命令做基线回归。
 
 实现：`internal/report`（纯格式化，不依赖运行状态）。
@@ -39,7 +39,7 @@ HTML 使用报告内的时间戳，同一份 report.json 渲染结果可复现�
 ## 基线对比
 
 ```powershell
-gostress compare --base baseline.json --new new.json --max-regress-pct 10 --fail-on-regression
+crestload compare --base baseline.json --new new.json --max-regress-pct 10 --fail-on-regression
 ```
 
 | 指标 | 退化判定 |
@@ -70,8 +70,8 @@ Starlark `add_summary(fn)` 返回 `{文件名: 内容}`，在报告生成后写�
 调试与离线重算需要逐请求数据时用 `--out`：
 
 ```powershell
-gostress run -f shop.yaml --out jsonl:dist/raw.jsonl --sample-rate 0.1
-gostress run -f shop.yaml --out csv:dist/raw.csv
+crestload run -f shop.yaml --out jsonl:dist/raw.jsonl --sample-rate 0.1
+crestload run -f shop.yaml --out csv:dist/raw.csv
 ```
 
 - 通过无锁环形缓冲从请求热路径写入，后台 goroutine 每 250ms 落盘；请求路径不编码 JSON、不加锁。

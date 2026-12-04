@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // TestExamplesRunAgainstFakeHost is a smoke test for the shipped examples: it

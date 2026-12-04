@@ -283,6 +283,17 @@ export function debounce(fn, wait = 120) {
   };
   return wrapped;
 }
+/** Start a browser download for a direct URL via a transient anchor. */
+export function downloadUrl(url) {
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = '';
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}
+
 export function downloadFile(name, content, mime = 'application/json') {
   const blob = new Blob([String(content ?? '')], { type: mime });
   const url = URL.createObjectURL(blob);

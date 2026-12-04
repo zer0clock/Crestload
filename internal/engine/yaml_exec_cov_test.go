@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 type stubHost struct {
@@ -132,7 +132,7 @@ func newCovExecutor(t *testing.T, scn *scenario.Scenario, host exec.Host) *yamlE
 
 func TestNewYAMLFactoryDefaultsEnv(t *testing.T) {
 	scn := &scenario.Scenario{
-		Variables: []scenario.VarDef{{Name: "greet", Value: mustTpl(t, "{{env.GOSTRESS_NO_SUCH_ENV}}")}},
+		Variables: []scenario.VarDef{{Name: "greet", Value: mustTpl(t, "{{env.CRESTLOAD_NO_SUCH_ENV}}")}},
 		Flows:     []*scenario.Flow{{Name: "f", Weight: 1}},
 	}
 	cfg := loadCfg(t)

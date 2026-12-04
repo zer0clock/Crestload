@@ -1,29 +1,29 @@
-# gostress 容器镜像（预构建二进制路径）。
+# crestload 容器镜像（预构建二进制路径）。
 #
 # 适用于无法在服务器上拉取 Go 工具链镜像或下载 Go 模块的场景：
-#   1. 本地交叉编译：make cross（产出 dist/gostress-linux-amd64 / -arm64）
+#   1. 本地交叉编译：make cross（产出 dist/crestload-linux-amd64 / -arm64）
 #   2. 把 dist 下的目标二进制与 deploy/ 一起传到服务器
-#   3. docker build -f Dockerfile.prebuilt -t gostress:dev --build-arg TARGETARCH=amd64 .
+#   3. docker build -f Dockerfile.prebuilt -t crestload:dev --build-arg TARGETARCH=amd64 .
 #
-# 与 Dockerfile 共用运行镜像约定：/data 数据目录、8089 端口、gostress(10001) 运行。
+# 与 Dockerfile 共用运行镜像约定：/data 数据目录、8089 端口、crestload(10001) 运行。
 
 ARG RUNTIME_IMAGE=alpine:3.22
 
 FROM ${RUNTIME_IMAGE}
 ARG TARGETARCH=amd64
 ARG VERSION=dev
-LABEL org.opencontainers.image.title="gostress" \
+LABEL org.opencontainers.image.title="Crestload" \
       org.opencontainers.image.description="Go load generator with embedded web UI" \
       org.opencontainers.image.version="${VERSION}"
 RUN apk add --no-cache ca-certificates tzdata su-exec \
- && addgroup -S -g 10001 gostress \
- && adduser -S -D -H -u 10001 -G gostress -h /data gostress \
+ && addgroup -S -g 10001 crestload \
+ && adduser -S -D -H -u 10001 -G crestload -h /data crestload \
  && mkdir -p /data \
- && chown gostress:gostress /data
-COPY dist/gostress-linux-${TARGETARCH} /usr/local/bin/gostress
+ && chown crestload:crestload /data
+COPY dist/crestload-linux-${TARGETARCH} /usr/local/bin/crestload
 COPY deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 # Windows 上交叉编译出的文件没有可执行位，这里显式补上。
-RUN chmod 0755 /usr/local/bin/gostress /usr/local/bin/docker-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/crestload /usr/local/bin/docker-entrypoint.sh
 EXPOSE 8089
 VOLUME ["/data"]
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

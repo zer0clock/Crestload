@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 func TestHandleUpdateScript(t *testing.T) {

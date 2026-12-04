@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
+	"crestload/internal/engine"
+	"crestload/internal/model"
 )
 
 const v2Protocol = `version: 2

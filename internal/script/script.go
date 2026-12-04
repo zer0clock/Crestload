@@ -1,4 +1,4 @@
-// Package script implements the Starlark scenario runtime used by gostress.
+// Package script implements the Starlark scenario runtime used by crestload.
 //
 // A scenario source has two phases:
 //
@@ -24,7 +24,7 @@ import (
 	"go.starlark.net/starlark"
 	"go.starlark.net/syntax"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const (
@@ -107,7 +107,7 @@ func Compile(source string, opts Options) (*Program, error) {
 
 	reg := newRegistration()
 	thread := &starlark.Thread{
-		Name:  "gostress-register",
+		Name:  "crestload-register",
 		Print: reg.print,
 	}
 	thread.SetLocal(threadStateKey, &threadState{reg: reg})

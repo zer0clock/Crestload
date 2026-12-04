@@ -160,7 +160,7 @@ export function reportPage(container, ctx) {
                       <div class="gauge-meta" id="report-gauge-meta"></div>
                     </article>
                     <article class="chart-card">
-                      <header class="chart-card-head"><span class="chart-card-title">进程资源</span><span class="chart-card-hint">gostress 进程</span></header>
+                      <header class="chart-card-head"><span class="chart-card-title">进程资源</span><span class="chart-card-hint">Crestload 进程</span></header>
                       <div class="process-grid" id="report-process"></div>
                     </article>
                   </div>`
@@ -409,7 +409,7 @@ export function reportPage(container, ctx) {
       { label: '内核', value: fmtText(environment.kernel_version, '—'), mono: true },
       { label: 'Uptime', value: fmtUptime(environment.uptime_seconds) },
       { label: 'Go 版本', value: fmtText(environment.go_version), mono: true },
-      { label: 'gostress', value: fmtText(environment.gostress_version), mono: true },
+      { label: 'Crestload', value: fmtText(environment.crestload_version), mono: true },
       { label: '开始时间', value: fmtDateTime(environment.started_at) },
       ...limits.map(([key, value]) => ({ label: '限制 · ' + key, value: value, mono: true })),
     ];

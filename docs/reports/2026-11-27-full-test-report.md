@@ -1,4 +1,4 @@
-# gostress 全量测试报告
+# Crestload 全量测试报告
 
 - **日期**：2026-11-27
 - **测试对象**：工作区 `master` @ `61fc1b0` + 全部未提交改动（M0–M9 专业化能力、v1.1/v1.2 交付物；`git status` 共 245 项：88 个已跟踪文件修改 + 157 个未跟踪文件）
@@ -32,7 +32,7 @@
 | 静态检查 | `go vet ./...` | PASS（2.83s） |
 | 单测 | `go test -count=1 ./...` | **23/23 包 ok**，0 FAIL，62.87s |
 | 竞态 | `go test -race -count=1 ./...` | 最终 **23/23 包 ok**，0 data race，80.78s；首轮曾 2 个测试失败（§3） |
-| 构建 | `go build -trimpath -o dist/gostress.exe ./cmd/gostress` | PASS（3.01s） |
+| 构建 | `go build -trimpath -o dist/crestload.exe ./cmd/crestload` | PASS（3.01s） |
 | 交叉构建 | `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build ...` | PASS（2.64s） |
 
 测试规模：Go 测试文件 182 个；本次 `go test` 覆盖 23 个包。
@@ -196,7 +196,7 @@
 ### 5.11 环境/流程问题
 
 - 工作区 245 项改动未提交（master 最后提交 61fc1b0），无回滚点与提交粒度。
-- 运行环境存在 09:03 启动的遗留 gostress 进程（8089）；验证前应清理，避免端口/指标干扰。
+- 运行环境存在 09:03 启动的遗留 crestload 进程（8089）；验证前应清理，避免端口/指标干扰。
 - 本轮 3 个验证代理并发执行，直接触发 §3 flaky；正式门禁应串行。
 
 ## 6. 目标实现核对（M0–M9 + v1.1/v1.2）
@@ -255,12 +255,12 @@
     go test -race -count=3 -run '^TestKafkaAdaptersWithKfake$' ./internal/proto
 
 - 证据日志（临时，非仓库）：
-  - %TEMP%\gostress-gateA-20261127-105207\check.log、%TEMP%\gostress-gateA-race2-20261127-105721\race2.log
+  - %TEMP%\crestload-gateA-20261127-105207\check.log、%TEMP%\crestload-gateA-race2-20261127-105721\race2.log
   - %TEMP%\harness-check.log、%TEMP%\harness-check-run2.log
-  - %TEMP%\gostress-check-final-342a23c450bf44588d636b78b1f9feaa.log
-  - %TEMP%\gostress-e2e-pwsh7-762ad6a4316b49d4a86c96145c44bd85.log
+  - %TEMP%\crestload-check-final-342a23c450bf44588d636b78b1f9feaa.log
+  - %TEMP%\crestload-e2e-pwsh7-762ad6a4316b49d4a86c96145c44bd85.log
 - UI 截图：[docs/screenshots/2026-11-27-ui/](../screenshots/2026-11-27-ui/)（13 张，覆盖上表）。
-- 被测二进制：`dist/ui-test/gostress.exe`（本次源码构建，serve 127.0.0.1:18089，data-dir `dist/ui-test/data`）；目标 `examples/mockapi`（18080）。
+- 被测二进制：`dist/ui-test/crestload.exe`（本次源码构建，serve 127.0.0.1:18089，data-dir `dist/ui-test/data`）；目标 `examples/mockapi`（18080）。
 
 ---
 

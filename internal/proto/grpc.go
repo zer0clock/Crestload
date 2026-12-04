@@ -17,7 +17,7 @@ import (
 	"google.golang.org/protobuf/reflect/protoregistry"
 	"google.golang.org/protobuf/types/descriptorpb"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // grpcNewClient/grpcExtraDialOptions/newProtoRegistry are seams for tests.

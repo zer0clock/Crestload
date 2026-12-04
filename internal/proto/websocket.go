@@ -10,8 +10,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 type webSocketConn struct {

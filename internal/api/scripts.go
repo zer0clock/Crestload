@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 type scriptRequest struct {

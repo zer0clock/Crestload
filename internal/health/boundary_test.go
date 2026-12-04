@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/platform"
+	"crestload/internal/model"
+	"crestload/internal/platform"
 )
 
 func TestEscalationRequiresConsecutiveSamples(t *testing.T) {

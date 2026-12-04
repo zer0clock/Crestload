@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestCompileGRPCConnectionEdgeCases(t *testing.T) {

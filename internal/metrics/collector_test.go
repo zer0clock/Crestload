@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func newTestCollector(t *testing.T) (*Collector, time.Time) {

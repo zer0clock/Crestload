@@ -8,7 +8,7 @@ import (
 	"github.com/shirou/gopsutil/v4/host"
 	"github.com/shirou/gopsutil/v4/mem"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Static host call hooks. Production uses the gopsutil and os functions

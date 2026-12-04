@@ -1,6 +1,6 @@
 # AGENTS.md
 
-gostress：Go 单机多协议压测工具（HTTP/WebSocket/MySQL/ClickHouse/Kafka）+ 内嵌 Web UI。
+Crestload：Go 单机多协议压测工具（HTTP/WebSocket/MySQL/ClickHouse/Kafka）+ 内嵌 Web UI。
 人类负责方向，agent 负责实现与验证；
 仓库是唯一事实来源。
 

@@ -8,12 +8,12 @@ import (
 
 	"github.com/twmb/franz-go/pkg/kfake"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func testKafkaConfig(addrs []string) exec.KafkaConfig {
-	return exec.KafkaConfig{Brokers: addrs, ClientID: "gostress-test", Acks: "all", DialTimeout: 2 * time.Second}
+	return exec.KafkaConfig{Brokers: addrs, ClientID: "crestload-test", Acks: "all", DialTimeout: 2 * time.Second}
 }
 
 func TestKafkaOptionsErrors(t *testing.T) {
@@ -125,7 +125,7 @@ func TestKafkaAdapterInvalidBrokerAddress(t *testing.T) {
 	// kgo.NewClient rejects malformed seed broker addresses; the adapters
 	// must surface the error instead of wrapping a nil client that panics
 	// on first Produce/Poll.
-	cfg := exec.KafkaConfig{Brokers: []string{"127.0.0.1:notaport"}, ClientID: "gostress-test"}
+	cfg := exec.KafkaConfig{Brokers: []string{"127.0.0.1:notaport"}, ClientID: "crestload-test"}
 	if _, err := newKafkaProducer(cfg); err == nil || !strings.Contains(err.Error(), "kafka client") {
 		t.Fatalf("producer invalid broker = %v", err)
 	}

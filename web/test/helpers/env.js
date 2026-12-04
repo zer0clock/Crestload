@@ -57,7 +57,7 @@ export function setupDom(options = {}) {
   define('requestAnimationFrame', (callback) => setTimeout(() => callback(Date.now()), 0));
   define('cancelAnimationFrame', (handle) => clearTimeout(handle));
   installResizeObserver();
-  window.__gostress = { charts: [] };
+  window.__crestload = { charts: [] };
   return dom;
 }
 

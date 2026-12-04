@@ -46,12 +46,12 @@ func TestTemplateResolveUnavailableContext(t *testing.T) {
 }
 
 func TestTemplateRenderWithInjectedEnv(t *testing.T) {
-	t.Setenv("GOSTRESS_SCENARIO_ENV", "from-os")
+	t.Setenv("CRESTLOAD_SCENARIO_ENV", "from-os")
 	ctx := &RenderContext{Env: func(key string) string {
 		switch key {
-		case "GOSTRESS_SCENARIO_MISSING":
+		case "CRESTLOAD_SCENARIO_MISSING":
 			return ""
-		case "GOSTRESS_SCENARIO_INJECTED":
+		case "CRESTLOAD_SCENARIO_INJECTED":
 			return "from-func"
 		}
 		return ""
@@ -60,9 +60,9 @@ func TestTemplateRenderWithInjectedEnv(t *testing.T) {
 		tpl  string
 		want string
 	}{
-		{"{{env.GOSTRESS_SCENARIO_ENV}}", "from-os"},
-		{"{{env.GOSTRESS_SCENARIO_INJECTED}}", "from-func"},
-		{"{{env.GOSTRESS_SCENARIO_MISSING|fallback}}", "fallback"},
+		{"{{env.CRESTLOAD_SCENARIO_ENV}}", "from-os"},
+		{"{{env.CRESTLOAD_SCENARIO_INJECTED}}", "from-func"},
+		{"{{env.CRESTLOAD_SCENARIO_MISSING|fallback}}", "fallback"},
 	}
 	for _, tc := range cases {
 		tpl, err := CompileTemplate(tc.tpl)

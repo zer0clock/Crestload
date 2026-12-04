@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
+	"crestload/internal/engine"
+	"crestload/internal/model"
 )
 
 func TestStarlarkLifecycleAndSummary(t *testing.T) {

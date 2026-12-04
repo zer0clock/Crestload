@@ -6,7 +6,7 @@
 
 ## 目标
 
-1. 提供可复现的容器镜像：多阶段 `Dockerfile`（Go 1.27.4 编译 → alpine 运行），单容器内运行 `gostress serve`。
+1. 提供可复现的容器镜像：多阶段 `Dockerfile`（Go 1.27.4 编译 → alpine 运行），单容器内运行 `crestload serve`。
 2. 提供 `docker-compose.yml`：数据卷、端口、重启策略、nofile 上限、健康检查，一条命令在 Linux 服务器起停。
 3. 提供预构建二进制路径 `Dockerfile.prebuilt`：服务器无法拉 Go 工具链镜像或访问模块代理时，用本机交叉编译产物构建镜像。
 4. 容器内以非 root（uid 10001）运行；入口脚本修正 bind mount 属主后降权。
@@ -20,7 +20,7 @@
 
 ## 非目标
 
-- 不引入 Docker 内的分布式压测、Kubernetes 编排或多副本：gostress 仍是单活动运行的进程内状态机（`control` 只允许一个 active run），多副本无意义。
+- 不引入 Docker 内的分布式压测、Kubernetes 编排或多副本：crestload 仍是单活动运行的进程内状态机（`control` 只允许一个 active run），多副本无意义。
 - 不改 Go 代码、API 契约、报告 schema；容器化不改变任何指标口径。
 - 不在镜像内提供 TLS 终止或鉴权：对外暴露仍要求前置反向代理。
 - 不把镜像构建接入 CI：本切片先交付可部署产物，CI 化记入技术债。
@@ -29,10 +29,10 @@
 
 | # | 切片 | 验证 |
 |---|---|---|
-| 1 | `.dockerignore` + 多阶段 `Dockerfile`（构建缓存、ldflags 版本注入、非 root 运行、healthcheck） | 服务器 `docker build` 成功；`docker compose exec gostress gostress version` 含期望版本 |
+| 1 | `.dockerignore` + 多阶段 `Dockerfile`（构建缓存、ldflags 版本注入、非 root 运行、healthcheck） | 服务器 `docker build` 成功；`docker compose exec crestload crestload version` 含期望版本 |
 | 2 | `deploy/docker-entrypoint.sh` + 属主修正/降权 | 容器内 `id` 为 10001；bind mount 首次启动可写 |
 | 3 | `docker-compose.yml`（端口/卷/ulimit/restart/healthcheck/日志轮转） | `docker compose up -d` 后 `ps` 为 healthy |
-| 4 | `Dockerfile.prebuilt` + `make cross` 产物 | 用本地交叉编译的 `gostress-linux-amd64` 构建并启动成功 |
+| 4 | `Dockerfile.prebuilt` + `make cross` 产物 | 用本地交叉编译的 `crestload-linux-amd64` 构建并启动成功 |
 | 5 | 文档与索引同步（docker.md、operations、SECURITY、README、tech-debt） | `node scripts/harness/check-all.mjs` 通过 |
 | 6 | 服务器部署与冒烟 | `curl /api/v1/healthz` 返回 ok；页面可打开；`/data` 落盘 |
 
@@ -41,7 +41,7 @@
 - `docker compose up -d --build` 在服务器成功，`docker compose ps` 显示 healthy。
 - `curl -s http://127.0.0.1:8089/api/v1/healthz` → `{"ok":true}`；`/api/v1/about` 版本与镜像标签一致。
 - 容器进程 uid 为 10001，`/data` 下生成 scripts/runs 目录且可写。
-- `gostress run`（容器内 CLI）能完成一次针对可达目标的短压测，报告写入卷。
+- `crestload run`（容器内 CLI）能完成一次针对可达目标的短压测，报告写入卷。
 - `make cross` 产出 linux/amd64、linux/arm64 二进制；`Dockerfile.prebuilt` 路径可构建可启动。
 - `node scripts/harness/check-all.mjs`、`go test ./...` 通过（Go 侧无改动，用于确认无回归）。
 - 文档：`docs/docker.md` 可从 `docs/README.md` 与 `docs/operations.md` 到达，无死链。
@@ -51,7 +51,7 @@
 | 风险 | 缓解 |
 |---|---|
 | 服务器拉不到 `golang`/`alpine` 镜像 | 预构建路径 `Dockerfile.prebuilt`（只需 alpine）；必要时 `--build-arg RUNTIME_IMAGE=...` 换内部镜像源 |
-| Go 模块下载慢/超时 | `GOSTRESS_GOPROXY=https://goproxy.cn,direct`；层缓存让源码改动不重下模块 |
+| Go 模块下载慢/超时 | `CRESTLOAD_GOPROXY=https://goproxy.cn,direct`；层缓存让源码改动不重下模块 |
 | bind mount 属主导致写失败 | 入口脚本检测不可写后 `chown -R` 到 10001；文档给出手工命令 |
 | 容器 CPU 限额造成 `generator_limited` 误判 | 文档明确「不要限制 CPU」并在解读报告时区分宿主/容器口径 |
 | bridge 网络 NAT 影响高并发吞吐 | 文档给出 host 网络配置；压测目标只在宿主 127.0.0.1 时同样要求 host 网络 |
@@ -65,13 +65,13 @@
 ## 验证结果（2026-11-29）
 
 部署环境：Ubuntu 24.04 / x86_64 / 16 核 / 31GiB，Docker 29.10.1 + compose v5.8.1，
-`root@192.0.2.123:2280`（Motty 终端会话），部署目录 `/opt/gostress/app`。
+`root@192.0.2.123:2280`（Motty 终端会话），部署目录 `/opt/crestload/app`。
 
 | 检查 | 结果 |
 |---|---|
 | 源码包完整性 | 服务器 `sha256sum` = `431bf7f2…5daa`，与本地 tar.gz 一致 |
-| 二进制 | 服务器 `gostress version` → `gostress dev (none, unknown, go1.27.4)` |
-| 镜像 | `gostress:dev` 60.2MB（`Dockerfile.prebuilt` + `RUNTIME_IMAGE=alpine:latest`） |
+| 二进制 | 服务器 `crestload version` → `crestload dev (none, unknown, go1.27.4)` |
+| 镜像 | `crestload:dev` 60.2MB（`Dockerfile.prebuilt` + `RUNTIME_IMAGE=alpine:latest`） |
 | 容器 | `docker compose ps` → Up (healthy)，`0.0.0.0:8089->8089/tcp` |
 | 进程身份 | `/proc/1/status` Uid/Gid = 10001；`ulimit -n` = 65536 |
 | 健康检查 | `GET /api/v1/healthz` → `{"ok":true}`；`/` 200；`/api/v1/about` 版本 dev |

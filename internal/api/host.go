@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func (s *Server) handleHost(w http.ResponseWriter, r *http.Request) {

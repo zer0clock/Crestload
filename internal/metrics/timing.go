@@ -3,7 +3,7 @@ package metrics
 import (
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Timing phases recorded per request. The order matches RecordTiming's

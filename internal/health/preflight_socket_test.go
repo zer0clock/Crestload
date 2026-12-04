@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
-	"gostress/internal/platform"
+	"crestload/internal/model"
+	"crestload/internal/platform"
 )
 
 // TestPortBudgetCountsReusedWebSockets pins the field arithmetic: 5,000 VUs

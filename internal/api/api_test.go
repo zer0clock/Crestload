@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/api"
-	"gostress/internal/control"
-	"gostress/internal/health"
-	"gostress/internal/metrics"
-	"gostress/internal/model"
-	gostressruntime "gostress/internal/runtime"
-	"gostress/internal/store"
+	"crestload/internal/api"
+	"crestload/internal/control"
+	"crestload/internal/health"
+	"crestload/internal/metrics"
+	"crestload/internal/model"
+	crestloadruntime "crestload/internal/runtime"
+	"crestload/internal/store"
 )
 
 type testEnv struct {
@@ -79,10 +79,10 @@ func newTestEnv(t *testing.T) *testEnv {
 		t.Fatal(err)
 	}
 	compiler := func(src model.Script, cfg model.RunConfig) (control.Runtime, error) {
-		return gostressruntime.Compile(src, cfg, os.Getenv)
+		return crestloadruntime.Compile(src, cfg, os.Getenv)
 	}
 	server, err := api.New(api.Options{
-		Manager: mgr, Store: st, Validate: gostressruntime.Validate, Compile: compiler,
+		Manager: mgr, Store: st, Validate: crestloadruntime.Validate, Compile: compiler,
 		System: func() api.SystemInfo {
 			env := health.Environment()
 			return api.SystemInfo{Hostname: env.Hostname, OS: env.OS, Arch: env.Arch, CPUs: env.CPUs, GoVersion: env.GoVersion, Defaults: model.DefaultRunConfig(), CPUModel: "Test CPU"}

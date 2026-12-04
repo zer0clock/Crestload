@@ -12,7 +12,7 @@ export function checkDependencies() {
     const allowed = new Set(rules);
     if (allowed.has('*')) continue;
     for (const imported of pkg.imports) {
-      if (!imported.startsWith('gostress/')) continue;
+      if (!imported.startsWith('crestload/')) continue;
       if (imported === pkg.importPath) continue;
       if (!allowed.has(imported)) {
         fail(
@@ -26,7 +26,7 @@ export function checkDependencies() {
     }
   }
   for (const importPath of Object.keys(config.packageRules)) {
-    if (importPath === 'gostress/cmd/gostress') continue;
+    if (importPath === 'crestload/cmd/crestload') continue;
     if (!seen.has(importPath)) {
       fail('HARNESS-DEP-001', importPath, 'package from packageRules was not found by go list');
       errors.push(importPath + ' missing');

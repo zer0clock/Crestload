@@ -3,9 +3,9 @@ package runtime
 import (
 	"testing"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 const socketDemandScenario = `version: 2

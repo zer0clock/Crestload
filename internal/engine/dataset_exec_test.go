@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"gostress/internal/dataset"
-	"gostress/internal/scenario"
+	"crestload/internal/dataset"
+	"crestload/internal/scenario"
 )
 
 func TestExecutorInjectsDatasetVariables(t *testing.T) {

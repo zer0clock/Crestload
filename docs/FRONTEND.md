@@ -2,6 +2,8 @@
 
 ## 约束
 
+- 展示名统一为 Crestload；主题持久化键为 `crestload.theme`，调试入口为 `window.__crestload`。
+
 - 零构建：原生 HTML/CSS/ES modules，go:embed 进单二进制；无 CDN、无外部字体、无运行时构建。
 - 图表：ECharts 6.1.0 本地 vendor（web/static/vendor/echarts）；JS 只使用 window.echarts。
 - 目标浏览器：现代 Chrome/Edge/Firefox/Safari。
@@ -32,7 +34,7 @@
 | #/scripts | 脚本列表；#/scripts/new 新建；#/scripts/{id} 源码编辑器；/scripts CRUD、/scripts/validate；脚本导出/导入 |
 | #/runs/{id} | GET /runs/{id}?series=600；SSE snapshot + point；停止/中止 |
 | #/host | GET /host?window=900；SSE /host/stream；1m/5m/15m；每核 CPU 面板（峰值自打开页面，1 秒刷新） |
-| #/history | /runs 分页/筛选 |
+| #/history | /runs?limit=&offset=&status=&q= 服务端分页/筛选（默认 15 条，可选 30/50/100 或自定义 1–200）；全选当前页、跨页选择、对比/批量删除/批量导出 |
 | #/report/{id} | /runs/{id}/report；旧报告无 system 显示提示 |
 
 ## 实时图表规则

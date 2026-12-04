@@ -6,7 +6,7 @@ import (
 	"net"
 	"strings"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Error classes that other packages branch on. Keeping them here means the

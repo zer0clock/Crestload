@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // yamlThreshold is one gate assertion in scenario YAML.

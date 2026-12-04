@@ -6,7 +6,7 @@ import (
 	"net"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 type testTimeoutError struct{}

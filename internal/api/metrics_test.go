@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 type failingResponseWriter struct {
@@ -42,15 +42,15 @@ func TestMetricsNoActiveRun(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		"gostress_build_info{", "gostress_run_active 0",
-		"gostress_host_cpu_ratio 0.5", "gostress_host_memory_used_ratio 0.6",
-		"gostress_host_disk_used_ratio 0.7", "gostress_host_net_recv_mbps 3",
+		"crestload_build_info{", "crestload_run_active 0",
+		"crestload_host_cpu_ratio 0.5", "crestload_host_memory_used_ratio 0.6",
+		"crestload_host_disk_used_ratio 0.7", "crestload_host_net_recv_mbps 3",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "gostress_qps_avg") {
+	if strings.Contains(body, "crestload_qps_avg") {
 		t.Fatalf("run metrics without active run:\n%s", body)
 	}
 }
@@ -81,19 +81,19 @@ func TestMetricsActiveRun(t *testing.T) {
 	rec := serve(server, http.MethodGet, "/metrics", nil)
 	body := rec.Body.String()
 	for _, want := range []string{
-		"gostress_run_active 1", "gostress_run_info{", "gostress_qps_avg 20",
-		"gostress_tps_avg 8", "gostress_failure_rate 0.03",
-		"gostress_request_duration_seconds{quantile=\"0.95\"} 0.02",
-		"gostress_requests_total{outcome=\"success\"} 100",
-		"gostress_users{state=\"active\"} 9", "gostress_scheduled_iterations_total 500",
-		"gostress_dropped_iterations_total 7", "gostress_generator_limited 1",
-		"gostress_errors_total{side=\"target\",class=\"http\"} 5",
+		"crestload_run_active 1", "crestload_run_info{", "crestload_qps_avg 20",
+		"crestload_tps_avg 8", "crestload_failure_rate 0.03",
+		"crestload_request_duration_seconds{quantile=\"0.95\"} 0.02",
+		"crestload_requests_total{outcome=\"success\"} 100",
+		"crestload_users{state=\"active\"} 9", "crestload_scheduled_iterations_total 500",
+		"crestload_dropped_iterations_total 7", "crestload_generator_limited 1",
+		"crestload_errors_total{side=\"target\",class=\"http\"} 5",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("metrics missing %q:\n%s", want, body)
 		}
 	}
-	if strings.Contains(body, "gostress_host_cpu_ratio") {
+	if strings.Contains(body, "crestload_host_cpu_ratio") {
 		t.Fatal("host metrics rendered without a host monitor")
 	}
 }

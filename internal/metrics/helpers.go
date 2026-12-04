@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"unicode/utf8"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func sanitizeMetricName(name string) string {

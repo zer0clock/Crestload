@@ -22,9 +22,13 @@ func (c *Collector) RecordRequest(name string, outcome model.Outcome, elapsed ti
 func (c *Collector) RecordTransaction(name string, outcome model.Outcome, elapsed time.Duration)
 func (c *Collector) RecordError(class, side, message, sample string)
 func (c *Collector) SetUsers(users model.UsersSnapshot)
-// Tick is called once per second. It snapshots+resets interval histograms and
-// appends one model.SeriesPoint. gen is the latest health sample.
+// Tick closes one interval. It snapshots+resets interval histograms and appends
+// one model.SeriesPoint. now must be the interval-close time (taken after the
+// health sample) so counts and dt cover the same window. gen is the latest
+// health sample.
 func (c *Collector) Tick(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint
+// TickFinal is Tick for the last, partial interval (SeriesPoint.Partial=true).
+func (c *Collector) TickFinal(now time.Time, gen model.GeneratorSnapshot) model.SeriesPoint
 // Snapshot returns an immutable snapshot. includeSeries limits series to the
 // most recent 600 points when false (API default) or all points when true.
 func (c *Collector) Snapshot(now time.Time, includeSeries bool) model.Snapshot
@@ -75,7 +79,7 @@ func Environment() model.Environment
 - Keep up to 100 HealthEvents, record only state changes and critical entries.
 - Preflight warnings: data dir writable, connection budget from platform, DNS
   resolve of base_url and ws_base_url hosts (3s each), resource info. Warnings only, never block.
-- Environment(): hostname, OS, arch, CPUs, Go version, gostress version via
+- Environment(): hostname, OS, arch, CPUs, Go version, crestload version via
   internal/version, started_at = now, limits map from platform.
 - Health may import platform, model, version.
 

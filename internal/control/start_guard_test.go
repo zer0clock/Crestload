@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
+	"crestload/internal/engine"
+	"crestload/internal/model"
 )
 
 type baseURLRuntime struct{ requires bool }

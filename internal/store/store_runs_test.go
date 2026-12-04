@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func writeBlockedDir(t *testing.T, path string) {

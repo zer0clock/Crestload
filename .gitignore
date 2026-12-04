@@ -1,35 +1,149 @@
-# build output
+# ============================================================================
+# Crestload .gitignore
+#
+# 目标：仓库只保留源码、内嵌前端、示例、文档、构建与部署脚本。
+#       构建产物、运行数据、报告归档、凭据密钥、个人环境文件一律不进仓库。
+#
+# 约定：
+#   * 以 / 开头的规则只匹配仓库根目录，避免误伤 internal/**/data 之类的同名路径。
+#   * 新增忽略项请放进对应分组，并写清楚“为什么”，不要堆在文件末尾。
+#   * 发布前自检：
+#       git status --short --ignored=matching      # 当前忽略了什么
+#       git ls-files -ci --exclude-standard        # 已跟踪但命中忽略规则的文件
+#       git check-ignore -v <path>                 # 某条规则从哪来
+# ============================================================================
+
+# --- 构建产物与本机二进制 ----------------------------------------------------
+# make build / scripts/build.ps1 的输出目录，以及 Windows/macOS 本机构建结果。
 /dist/
 /bin/
+/build/
+/crestload
+/gostress
+/mockapi
 *.exe
+*.dll
+*.so
+*.dylib
 *.test
+
+# --- 覆盖率、剖析与测试临时产物 ----------------------------------------------
+# .harness/ 是 scripts/harness 的覆盖率配置目录；.harness.json 必须入库。
 coverage
 coverage.out
 coverage.html
-
-# runtime data
-/data/
-/data-test/
+coverage.txt
+*.coverprofile
+*.prof
+*.pprof
+*.trace
 *.out
-*.err
-*.log
-
-# local toolchain hints
-.toolchain/
-
-# harness/test artifacts
 /.harness/
-/node_modules/
-coverage/
-coverage.html
+/.tmp/
+/tmp/
 web/test-results/
 web/coverage/
 
-# editor / OS
+# --- 运行时数据（serve / run 的 --data-dir） ---------------------------------
+# data/ 里有脚本副本、运行记录、报告与主机采样，可能含目标地址与凭据，禁止入库。
+/data/
+/data-test/
+/data-*/
+/tmp-runs/
+
+# --- 报告、日志与运行归档 ----------------------------------------------------
+/output/
+/服务器压测日志/
+/reports-local/
+*.pid
+*.log
+*.err
+*.logs
+
+# --- 交互式命令误建的临时文件 ------------------------------------------------
+# 例如在 PowerShell 里把重定向写成 go test ... > coverage.out $e，
+# 会把 $e、$p、$out 当成文件名留在仓库根目录。
+/*$*
+
+# --- 凭据、私钥与本地配置（绝不提交） ----------------------------------------
+# 压测脚本常通过 {{env.X}} 引用真实口令；这些值与证书不要落在仓库里。
+.env
+.env.*
+*.env
+!.env.example
+!*.env.example
+*.pem
+*.key
+*.crt
+*.cer
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ppk
+.netrc
+.npmrc
+.pypirc
+*.local.md
+config.local.*
+*_local.yaml
+secrets*.yaml
+secrets*.yml
+credentials*.json
+
+# --- 本地部署覆盖 ------------------------------------------------------------
+/docker-compose.override.yml
+/docker-compose.local.yml
+/docker-compose.*.local.yml
+Dockerfile.local
+
+# --- 前端依赖 ----------------------------------------------------------------
+node_modules/
+.pnpm-store/
+.pnpm-debug.log*
+npm-debug.log*
+yarn-error.log*
+.eslintcache
+
+# --- 基准脚本的本地 Python 环境 ----------------------------------------------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- 编辑器 / 操作系统 -------------------------------------------------------
 .idea/
 .vscode/
+.fleet/
+.history/
+*.swp
+*.swo
+*~
 .DS_Store
+._*
 Thumbs.db
+ehthumbs.db
+desktop.ini
+*.lnk
 
-# unrelated skill checkout present in the workspace
+# --- 本地 agent / 工具缓存 ---------------------------------------------------
+# .agents/ 是仓库的一部分（skills 随代码入库），这里只忽略各家 CLI 的本地状态。
+.claude/
+.codex/
+.cursor/
+.gemini/
+.opencode/
+.aider*
+.dsh/
+
+# --- 工作区里与本仓库无关的检出物 --------------------------------------------
 /project-harness/
+
+# --- 杂项备份与补丁残留 ------------------------------------------------------
+*.bak
+*.orig
+*.rej
+*.tmp

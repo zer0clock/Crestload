@@ -8,13 +8,13 @@ import (
 	"os"
 	"strings"
 
-	"gostress/internal/dataset"
-	"gostress/internal/engine"
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
-	"gostress/internal/script"
-	"gostress/internal/store"
+	"crestload/internal/dataset"
+	"crestload/internal/engine"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
+	"crestload/internal/script"
+	"crestload/internal/store"
 )
 
 // Compiled is a validated scenario/script ready to run.

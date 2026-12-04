@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func newTestStore(t *testing.T) (*Store, string) {

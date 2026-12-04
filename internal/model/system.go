@@ -83,7 +83,7 @@ type NetIOStats struct {
 	Interfaces []NetInterfaceIO `json:"interfaces,omitempty"`
 }
 
-// ProcessStats describes the gostress process itself.
+// ProcessStats describes the crestload process itself.
 type ProcessStats struct {
 	CPUPercent float64 `json:"cpu_percent"`
 	// CPUCores is the same rate in absolute cores. CPUPercent is clamped to

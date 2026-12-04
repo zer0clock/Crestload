@@ -10,8 +10,8 @@ import (
 
 	"go.starlark.net/starlark"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // watchdogTimeout bounds one contiguous script operation (a task body or a
@@ -60,9 +60,9 @@ func (p *Program) NewVU(host exec.Host) *VU {
 		rng:       rand.New(rand.NewSource(vuSeed(host))),
 	}
 	v.ctxv = newCtxValue(v)
-	threadName := "gostress-vu"
+	threadName := "crestload-vu"
 	if host != nil {
-		threadName = fmt.Sprintf("gostress-vu-%d", host.VUID())
+		threadName = fmt.Sprintf("crestload-vu-%d", host.VUID())
 	}
 	v.thread = &starlark.Thread{
 		Name:  threadName,

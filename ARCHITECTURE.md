@@ -1,12 +1,12 @@
-# gostress 架构
+# Crestload 架构
 
-最后核对：2026-11-27 · Owner：gostress maintainers
+最后核对：2026-12-04（命名迁移；分层不变） · Owner：Crestload maintainers
 
 ## 1. 系统概览
 
-gostress 是单机多协议压测工具：一个 Go 二进制同时提供 CLI（serve/run/validate/selftest）和
+Crestload 是单机多协议压测工具：一个 Go 二进制同时提供 CLI（serve/run/validate/selftest）和
 内嵌 Web UI。它用 YAML/Starlark 描述业务事务，支持 HTTP、WebSocket、MySQL、ClickHouse、Kafka、gRPC、PostgreSQL、Redis、MQTT、RocketMQ
-十类接口，按 VU 模型对多个加权事务发压，分别统计 QPS 与 TPS，并在运行时监控 gostress 进程与
+十类接口，按 VU 模型对多个加权事务发压，分别统计 QPS 与 TPS，并在运行时监控 Crestload 进程与
 整台压测机的资源，避免把压测机瓶颈误判为目标服务瓶颈。
 
 ## 2. 组件/分层图
@@ -14,7 +14,7 @@ gostress 是单机多协议压测工具：一个 Go 二进制同时提供 CLI（
 ~~~mermaid
 flowchart TB
   UI["web/static 零构建 UI"] --> API["internal/api REST + SSE"]
-  CLI["cmd/gostress CLI"] --> API
+  CLI["cmd/crestload CLI"] --> API
   CLI --> CONTROL["internal/control 运行编排"]
   API --> CONTROL
   API --> STORE["internal/store 脚本/报告持久化"]
@@ -64,7 +64,7 @@ flowchart TB
 | orchestration | internal/control | 单活动运行生命周期、注入 metrics/health/host、报告定稿 |
 | interface | internal/api | REST + SSE + 内嵌静态资源 |
 | interface | web | go:embed 静态前端资产 |
-| interface | cmd/gostress | CLI 参数、组合根、信号处理 |
+| interface | cmd/crestload | CLI 参数、组合根、信号处理 |
 | fixture | examples/mockapi | 本地演示/压测目标 fixture |
 
 ## 4. 分层定义
@@ -76,7 +76,7 @@ flowchart TB
 | telemetry | 指标与健康采集；只依赖 foundation | metrics, health, hostmon |
 | persistence | 文件存储；只依赖 foundation | store |
 | orchestration | 单运行生命周期；通过接口注入 execution/telemetry/persistence | control |
-| interface | HTTP/CLI/embed；调用 orchestration 与 persistence | api, web, cmd/gostress |
+| interface | HTTP/CLI/embed；调用 orchestration 与 persistence | api, web, cmd/crestload |
 | fixture | 本地演示目标，不进入生产依赖链 | examples/mockapi |
 
 ## 5. 依赖矩阵
@@ -98,7 +98,7 @@ flowchart TB
 - internal/control -> internal/targetmetrics：采样客户端，属可注入依赖（.harness.json 已登记）。
 - internal/runtime -> internal/store：仅复用 HashContent；应迁移到 foundation 工具包。已登记在
   .harness.json 与 tech-debt-tracker.md。
-- cmd/gostress 是唯一 composition root，允许导入全部层。
+- cmd/crestload 是唯一 composition root，允许导入全部层。
 - 生产 import 由 check-dependencies 校验；测试可以用各自包的 test 辅助包。
 
 ## 6. 横切关注点
@@ -121,7 +121,7 @@ flowchart TB
 
 ## 7. 关键数据流
 
-1. 启动：cmd/gostress serve -> store 打开 data -> hostmon.Start -> control.Manager -> api.New ->
+1. 启动：cmd/crestload serve -> store 打开 data -> hostmon.Start -> control.Manager -> api.New ->
    embedded UI。主机采样与是否有运行无关。
 2. 运行：api POST /runs -> control.Start -> runtime.Compile（解析 v2 连接）-> engine.New ->
    VU goroutines -> exec.Host 发 HTTP 或 exec.ProtocolHost 走 proto 驱动 -> metrics.Collector；
@@ -163,20 +163,20 @@ flowchart TB
 | 图形化场景构建器 | web/static/js/pages/scenario.js、scenario-model/validate | docs/FRONTEND.md、ui-design.md、Node 测试 |
 | Starlark 内置/沙箱 | internal/script | docs/scripts.md、script 测试 |
 | 指标/延迟/序列 | internal/metrics | docs/metrics.md、metrics 测试 |
-| 阈值/门禁与退出码 | internal/threshold、internal/model、internal/control、internal/report、cmd/gostress | docs/thresholds.md、docs/api.md、docs/scenarios.md、CLI 测试 |
-| 负载模型（stage/开环/退坡） | internal/model/profile.go、internal/engine/profile.go、internal/engine/arrival.go、internal/metrics、cmd/gostress | docs/load-model.md、docs/metrics.md、docs/api.md、engine 测试 |
+| 阈值/门禁与退出码 | internal/threshold、internal/model、internal/control、internal/report、cmd/crestload | docs/thresholds.md、docs/api.md、docs/scenarios.md、CLI 测试 |
+| 负载模型（stage/开环/退坡） | internal/model/profile.go、internal/engine/profile.go、internal/engine/arrival.go、internal/metrics、cmd/crestload | docs/load-model.md、docs/metrics.md、docs/api.md、engine 测试 |
 | 口径诊断（状态码/分段/validity/warm-up） | internal/engine/timing.go、internal/metrics/{status,timing}.go、internal/control/{validity,steady}.go、model/reporting.go | docs/metrics.md、docs/api.md、metrics/control 测试 |
-| 导入与调试（HAR/OpenAPI/cURL、计划、单迭代） | internal/importer、internal/runtime/plan.go、cmd/gostress/{import,validate,run}.go | docs/importing.md、docs/api.md、importer/runtime/cmd 测试 |
+| 导入与调试（HAR/OpenAPI/cURL、计划、单迭代） | internal/importer、internal/runtime/plan.go、cmd/crestload/{import,validate,run}.go | docs/importing.md、docs/api.md、importer/runtime/cmd 测试 |
 | 目标侧指标采集（Prometheus） | internal/targetmetrics（client）、internal/control/target_metrics.go（采样循环）、internal/report/html.go、internal/model（target_metrics） | docs/metrics.md、docs/api.md、targetmetrics/control/cmd 测试 |
 | RocketMQ 协议驱动（官方客户端） | internal/proto/{rocketmq,rocketmq_client}.go、internal/scenario/compile_connection_rocketmq.go、internal/exec/protocol.go | docs/protocols.md、proto/scenario/engine 测试 |
 | MQTT 协议驱动（内置 3.1.1） | internal/proto/{mqtt,mqtt_packet}.go、internal/scenario/compile_connection_mqtt.go、internal/exec/protocol.go | docs/protocols.md、proto/scenario/engine 测试 |
 | PostgreSQL/Redis 协议驱动 | internal/proto/{postgres,redis,resp,sql}.go、internal/exec/protocol.go、internal/scenario/{compile_connection_postgres,compile_connection_redis,compile_protocol}.go | docs/protocols.md、proto/scenario/engine 测试 |
 | gRPC 协议驱动（反射/本地 proto、protojson） | internal/proto/{grpc,grpc_call,grpc_reflection}.go、internal/exec/protocol.go、internal/scenario/{yaml_v2,compile_protocol,compile_connection_grpc}.go | docs/protocols.md、proto/scenario/engine 测试 |
-| 网络保真（压缩/代理/TLS/DNS/多目标） | internal/engine/{transport,dnscache}.go、internal/model/config.go、internal/engine/host.go、cmd/gostress/network_flags.go | docs/protocols.md、docs/api.md、docs/SECURITY.md、engine 测试 |
+| 网络保真（压缩/代理/TLS/DNS/多目标） | internal/engine/{transport,dnscache}.go、internal/model/config.go、internal/engine/host.go、cmd/crestload/network_flags.go | docs/protocols.md、docs/api.md、docs/SECURITY.md、engine 测试 |
 | 运行级钩子与产物 | internal/script/{register,hooks}.go、internal/engine（LifecycleHooks）、internal/control/artifacts.go、internal/store/artifacts.go | docs/scripts.md、docs/reporting.md、docs/api.md、script/engine/control/store 测试 |
 | 分组与自定义指标 | internal/exec（context group）、internal/engine/host.go、internal/metrics/{groups,custom}.go、internal/script/metric.go | docs/metrics.md、docs/scripts.md、metrics/engine/script 测试 |
 | 数据参数化（datasets） | internal/dataset、internal/scenario/dataset.go、internal/runtime、internal/engine/yaml_executor.go | docs/datasets.md、docs/scenarios.md、dataset/scenario/runtime/engine 测试 |
-| 报告/对比/容量/原始样本/Prometheus | internal/report/{html,svg,capacity,compare,junit}.go、internal/engine/raw.go、internal/api/{metrics,report_html}.go、cmd/gostress/{compare,raw_out}.go | docs/reporting.md、docs/observability.md、docs/api.md、report/api/cmd 测试 |
+| 报告/对比/容量/原始样本/Prometheus | internal/report/{html,svg,capacity,compare,junit}.go、internal/engine/raw.go、internal/api/{metrics,report_html}.go、cmd/crestload/{compare,raw_out}.go | docs/reporting.md、docs/observability.md、docs/api.md、report/api/cmd 测试 |
 | 进程/主机健康 | internal/health、internal/hostmon | docs/metrics.md、operations.md、测试 |
 | 持久化格式 | internal/store | store 测试、docs/operations.md |
 | Web 页面/图表 | web/static/js/pages、chart.js、app.css | docs/FRONTEND.md、ui-design.md、UI Node 测试 |

@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"gostress/internal/platform"
+	"crestload/internal/platform"
 )
 
 // processCPU is a seam so tests can feed a deterministic process CPU counter.

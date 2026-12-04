@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // profileRecorder implements the optional drop/schedule/lag recorder interfaces.

@@ -10,9 +10,9 @@ OUT = os.environ.get("CHART_DIR", "/opt/bench/fine-charts")
 os.makedirs(OUT, exist_ok=True)
 rows = [r for r in csv.DictReader(open(os.path.join(BASE, "summary.csv")))
         if int(r["users"]) <= 5000]
-tools = ["gostress", "k6", "locust", "jmeter"]
-colors = {"gostress": "#1f77b4", "k6": "#ff7f0e", "locust": "#2ca02c", "jmeter": "#9467bd"}
-markers = {"gostress": "o", "k6": "s", "locust": "^", "jmeter": "D"}
+tools = ["crestload", "k6", "locust", "jmeter"]
+colors = {"crestload": "#1f77b4", "k6": "#ff7f0e", "locust": "#2ca02c", "jmeter": "#9467bd"}
+markers = {"crestload": "o", "k6": "s", "locust": "^", "jmeter": "D"}
 
 
 def series(tool, col):

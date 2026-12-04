@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"gostress/internal/exec"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/scenario"
 )
 
 func TestRequestValuesAcrossIterations(t *testing.T) {

@@ -29,7 +29,7 @@
 
 ## 范围
 
-- 生产：`internal/model`、`internal/engine`、`internal/runtime`、`internal/health`、`cmd/gostress`、`web/static/js`。
+- 生产：`internal/model`、`internal/engine`、`internal/runtime`、`internal/health`、`cmd/crestload`、`web/static/js`。
 - 测试：对应 Go/JS 单测 + 本地/远端 E2E。
 - 文档：scenarios/protocols/api/README/ui-design/operations/metrics/internal-contracts/SECURITY/acceptance/docker/importing/tech-debt。
 - 部署：交叉编译 → SFTP 分块传输 → `Dockerfile.prebuilt` 重建 → compose 重启 → E2E。
@@ -49,7 +49,7 @@
 | 2 | engine：factory setter、`resolveWSURL`、buildWebSocket 接线 | `go test ./internal/engine` |
 | 3 | runtime：Compiled 字段/accessor、NewFactory、plan | `go test ./internal/runtime` |
 | 4 | health preflight：base_url + ws_base_url DNS | `go test ./internal/health` |
-| 5 | CLI：run/validate 的 `--ws-base-url`、usage | `go test ./cmd/gostress` |
+| 5 | CLI：run/validate 的 `--ws-base-url`、usage | `go test ./cmd/crestload` |
 | 6 | API：POST /runs 透传 | `go test ./internal/api` |
 | 7 | Web UI：运行表单、运行页/报告页展示 | `node web/test/check-coverage.mjs` |
 | 8 | 文档同步 | `node scripts/harness/check-all.mjs` |
@@ -60,7 +60,7 @@
 ## 验收
 
 - 用户脚本（内容不改）使用 `base_url=http://192.0.2.107:8080` + `ws_base_url=ws://192.0.2.107:8080` 重跑：五个 endpoint success > 0，`errors` 为空，报告保留 `config.ws_base_url`。
-- 本地 `loadtest/gostress.yaml` 对 127.0.0.1:8080 同样通过。
+- 本地 `loadtest/crestload.yaml` 对 127.0.0.1:8080 同样通过。
 - `go test ./...`、`go test -race ./...`、`go vet`、`gofmt -l`、`scripts/check.ps1`、`node scripts/harness/check-all.mjs` 全绿；新增/修改代码 100% 覆盖。
 - 容器 `Up (healthy)`，healthz/about/version 正常；UI 资源含 `ws_base_url`。
 
@@ -93,7 +93,7 @@
 | 覆盖率 | Go statements/functions 100%；UI 26 文件四维 100% |
 | 本地 E2E | loadtarget 127.0.0.1:8080；20 VU/5s：http-ping 1983、http-json 1983、http-echo 657、ws-echo 2029、ws-fixed 620，errors=0 |
 | 二进制 | sha256 `6e958308d01b7118f5f57c489f5abf04a73c1108233619a6be5b9699fbe35ee5`，32,174,240 bytes；与本地一致 |
-| 部署 | 镜像 `gostress:dev` 经 `Dockerfile.prebuilt` 重建；容器 `Up (healthy)`；healthz `{"ok":true}`；UI 资源含 `f-ws-base-url`/`ws_base_url` |
+| 部署 | 镜像 `crestload:dev` 经 `Dockerfile.prebuilt` 重建；容器 `Up (healthy)`；healthz `{"ok":true}`；UI 资源含 `f-ws-base-url`/`ws_base_url` |
 | 远端 E2E | 用户脚本不改：`run_20261129_234434_48fb7a731d`；http-ping 3051、http-json 3051、http-echo 1043、ws-echo 3054、ws-fixed 1004，errors=0；QPS 1079.7、TPS 789.2 |
 | 修复前对照 | `run_20261129_224720_5a4e4bfe67` 的 136651 次 `ws_dial_conn_refused` 在本次为 0 |
 

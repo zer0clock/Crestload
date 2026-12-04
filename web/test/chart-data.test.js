@@ -81,6 +81,17 @@ test('runBusinessRows maps series points and neutralises bad timestamps', () => 
   assert.equal(runBusinessRows([{ t: 1 }], Number.NaN)[0].t, 1000);
 });
 
+test('runBusinessRows drops the partial final bucket', () => {
+  const rows = runBusinessRows([
+    { t: 1, qps: 100 },
+    { t: 2, qps: 120 },
+    { t: 3, qps: 7, partial: true },
+  ]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[rows.length - 1].t, 2000);
+  assert.deepEqual(runBusinessRows([{ t: 1, qps: 5, partial: true }]), []);
+});
+
 test('runSystemRows keeps only points that carry system data', () => {
   const rows = runSystemRows([{ t: 1, system: systemPayload() }, { t: 2 }, null, { t: 'x', system: {} }], 500);
   assert.equal(rows.length, 1);

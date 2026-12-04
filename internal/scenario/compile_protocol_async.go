@@ -3,7 +3,7 @@ package scenario
 import (
 	"strings"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // compileMQTTEndpoint compiles one MQTT publish or subscribe operation.

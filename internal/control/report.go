@@ -5,8 +5,8 @@ import (
 	"runtime"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/version"
+	"crestload/internal/model"
+	"crestload/internal/version"
 )
 
 func (m *Manager) environment(started time.Time) model.Environment {
@@ -19,7 +19,7 @@ func (m *Manager) environment(started time.Time) model.Environment {
 	return model.Environment{
 		Hostname: host, OS: runtime.GOOS, Arch: runtime.GOARCH,
 		CPUs: runtime.NumCPU(), GoVersion: runtime.Version(),
-		GostressVersion: version.Version, StartedAt: started,
+		CrestloadVersion: version.Version, StartedAt: started,
 	}
 }
 

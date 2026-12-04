@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/scenario"
 )
 
 // NewVU creates a YAML executor for one VU.

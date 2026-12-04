@@ -11,7 +11,7 @@ import (
 )
 
 func TestUtilRuntime(t *testing.T) {
-	t.Setenv("GOSTRESS_TEST_VAR", "from-env")
+	t.Setenv("CRESTLOAD_TEST_VAR", "from-env")
 	src := `
 def t(ctx):
     c = util.choice(["a", "b"])
@@ -20,9 +20,9 @@ def t(ctx):
     n = util.rand_int(5, 5)
     if n != 5:
         fail("rand_int")
-    if util.env("GOSTRESS_TEST_VAR") != "from-env":
+    if util.env("CRESTLOAD_TEST_VAR") != "from-env":
         fail("env")
-    if util.env("GOSTRESS_TEST_MISSING_XYZ", "fallback") != "fallback":
+    if util.env("CRESTLOAD_TEST_MISSING_XYZ", "fallback") != "fallback":
         fail("env default")
     if util.now_ms() <= 0:
         fail("now_ms")
@@ -74,7 +74,7 @@ add_task("t", t)
 
 func TestRegistrationPureUtilsAllowed(t *testing.T) {
 	src := `
-FALLBACK = util.env("GOSTRESS_TEST_MISSING_ENV_XYZ", "fallback")
+FALLBACK = util.env("CRESTLOAD_TEST_MISSING_ENV_XYZ", "fallback")
 N = util.rand_int(10, 10)
 T = util.now_ms()
 U = util.uuid()

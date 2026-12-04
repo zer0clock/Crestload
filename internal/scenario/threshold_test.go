@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func scenarioWithThresholds(thresholds string) string {

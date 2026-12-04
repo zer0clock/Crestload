@@ -4,7 +4,7 @@ import csv, json, os
 
 BASE = os.environ.get("MATRIX_BASE", "/opt/bench/fine")
 rows = list(csv.DictReader(open(os.path.join(BASE, "summary.csv"))))
-tools = ["gostress", "k6", "locust"]
+tools = ["crestload", "k6", "locust"]
 
 def f(r, k):
     try:

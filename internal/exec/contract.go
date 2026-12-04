@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // groupKey carries the metric group of the current step/transaction.

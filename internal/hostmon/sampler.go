@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // collect takes one sample, updates sampler state and publishes it. The whole

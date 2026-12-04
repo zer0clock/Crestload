@@ -8,7 +8,7 @@ import (
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/shirou/gopsutil/v4/mem"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func withPreflightHooks(
@@ -48,7 +48,7 @@ func TestPreflightHealthyHost(t *testing.T) {
 	withPreflightHooks(t, func(string) (*disk.UsageStat, error) {
 		return &disk.UsageStat{Total: 100 * 1024 * mib, Free: 50 * 1024 * mib}, nil
 	}, healthyMemory)
-	warnings := Preflight("/data/gostress")
+	warnings := Preflight("/data/crestload")
 	if len(warnings) != 0 {
 		t.Fatalf("healthy preflight warnings = %+v, want none", warnings)
 	}
@@ -61,7 +61,7 @@ func TestPreflightDataDiskLowPercent(t *testing.T) {
 	withPreflightHooks(t, func(string) (*disk.UsageStat, error) {
 		return &disk.UsageStat{Total: 100 * 1024 * mib, Free: 5 * 1024 * mib}, nil
 	}, healthyMemory)
-	warnings := Preflight("/data/gostress")
+	warnings := Preflight("/data/crestload")
 	warning := findPreflightWarning(warnings, "data_disk_low_space")
 	if warning == nil {
 		t.Fatalf("missing data_disk_low_space warning: %+v", warnings)
@@ -79,7 +79,7 @@ func TestPreflightDataDiskLowAbsoluteSpace(t *testing.T) {
 		// 40% free but only 4 GiB left: still below the 5 GiB floor.
 		return &disk.UsageStat{Total: 10 * 1024 * mib, Free: 4 * 1024 * mib}, nil
 	}, healthyMemory)
-	warnings := Preflight("/data/gostress")
+	warnings := Preflight("/data/crestload")
 	if findPreflightWarning(warnings, "data_disk_low_space") == nil {
 		t.Fatalf("missing data_disk_low_space warning: %+v", warnings)
 	}
@@ -91,7 +91,7 @@ func TestPreflightLowAvailableMemory(t *testing.T) {
 	}, func() (*mem.VirtualMemoryStat, error) {
 		return &mem.VirtualMemoryStat{Total: 16 * 1024 * mib, Available: 512 * mib}, nil
 	})
-	warnings := Preflight("/data/gostress")
+	warnings := Preflight("/data/crestload")
 	warning := findPreflightWarning(warnings, "memory_low")
 	if warning == nil {
 		t.Fatalf("missing memory_low warning: %+v", warnings)
@@ -107,7 +107,7 @@ func TestPreflightReadFailuresAreSilent(t *testing.T) {
 	}, func() (*mem.VirtualMemoryStat, error) {
 		return nil, errors.New("memory unavailable")
 	})
-	warnings := Preflight("/data/gostress")
+	warnings := Preflight("/data/crestload")
 	if len(warnings) != 0 {
 		t.Fatalf("read failures produced warnings: %+v", warnings)
 	}
@@ -133,7 +133,7 @@ func TestPreflightZeroTotalIsIgnored(t *testing.T) {
 	}, func() (*mem.VirtualMemoryStat, error) {
 		return &mem.VirtualMemoryStat{Total: 0, Available: 0}, nil
 	})
-	if warnings := Preflight("/data/gostress"); len(warnings) != 0 {
+	if warnings := Preflight("/data/crestload"); len(warnings) != 0 {
 		t.Fatalf("zero-total readings produced warnings: %+v", warnings)
 	}
 }

@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // newTransport builds the shared HTTP transport for one run.

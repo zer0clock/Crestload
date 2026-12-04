@@ -3,7 +3,7 @@ package scenario
 import (
 	"strings"
 
-	"gostress/internal/dataset"
+	"crestload/internal/dataset"
 )
 
 // DatasetDef is one data-set declaration from a scenario.

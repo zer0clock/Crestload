@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // mqttConnackError is a broker refusal returned in CONNACK.
@@ -55,7 +55,7 @@ func newMQTTConn(cfg exec.MQTTConfig, vuID int) (*mqttConn, error) {
 	}
 	client := &mqttConn{cfg: cfg, conn: conn, r: bufio.NewReader(conn), w: bufio.NewWriter(conn)}
 	_ = conn.SetDeadline(time.Now().Add(timeout))
-	clientID := fmt.Sprintf("gostress-%d-%d", vuID, mqttClientSeq.Add(1))
+	clientID := fmt.Sprintf("crestload-%d-%d", vuID, mqttClientSeq.Add(1))
 	if len(clientID) > mqttMaxClientID {
 		clientID = clientID[:mqttMaxClientID]
 	}

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestCompilePostgresScenario(t *testing.T) {

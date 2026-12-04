@@ -1,8 +1,8 @@
 GO ?= go
 DOCKER ?= docker
 VERSION ?= dev
-IMAGE ?= gostress:$(VERSION)
-LDFLAGS := -s -w -X gostress/internal/version.Version=$(VERSION)
+IMAGE ?= crestload:$(VERSION)
+LDFLAGS := -s -w -X crestload/internal/version.Version=$(VERSION)
 OUT := dist
 
 .PHONY: all build test race vet fmt check cross clean examples serve harness coverage docker docker-up docker-down
@@ -14,7 +14,7 @@ all: build
 
 build:
 	mkdir -p $(OUT)
-	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress ./cmd/gostress
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/crestload ./cmd/crestload
 	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/mockapi ./examples/mockapi
 
 test:
@@ -41,21 +41,21 @@ check:
 	$(GO) test -count=1 ./...
 	$(GO) build ./...
 	mkdir -p $(OUT)
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -o $(OUT)/gostress-linux-amd64 ./cmd/gostress
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -o $(OUT)/crestload-linux-amd64 ./cmd/crestload
 
 cross:
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-amd64 ./cmd/gostress
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/crestload-linux-amd64 ./cmd/crestload
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/mockapi-linux-amd64 ./examples/mockapi
-	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-linux-arm64 ./cmd/gostress
-	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-amd64 ./cmd/gostress
-	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/gostress-darwin-arm64 ./cmd/gostress
+	GOOS=linux GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/crestload-linux-arm64 ./cmd/crestload
+	GOOS=darwin GOARCH=amd64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/crestload-darwin-amd64 ./cmd/crestload
+	GOOS=darwin GOARCH=arm64 CGO_ENABLED=0 $(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(OUT)/crestload-darwin-arm64 ./cmd/crestload
 
 examples:
 	mkdir -p $(OUT)
 	$(GO) build -o $(OUT)/mockapi ./examples/mockapi
 
 serve: build
-	$(OUT)/gostress serve
+	$(OUT)/crestload serve
 
 # 容器镜像：源码构建（需要能拉取 golang/alpine 与 Go 模块）。
 docker:

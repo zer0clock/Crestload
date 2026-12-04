@@ -1,7 +1,7 @@
 // Theme state, persistence and change notifications. The early inline-free
 // bootstrap lives in theme-init.js; this module owns runtime switching.
 
-const STORAGE_KEY = 'gostress.theme';
+const STORAGE_KEY = 'crestload.theme';
 const THEMES = ['dark', 'light'];
 const listeners = new Set();
 

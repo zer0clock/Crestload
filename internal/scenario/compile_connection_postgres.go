@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // compilePostgresConnection validates one PostgreSQL connection declaration.

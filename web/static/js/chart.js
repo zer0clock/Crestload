@@ -64,9 +64,9 @@ export function seriesColor(index, theme = getTheme()) {
 
 function chartRegistry() {
   if (typeof window === 'undefined') return null;
-  window.__gostress = window.__gostress || { charts: [] };
-  if (!Array.isArray(window.__gostress.charts)) window.__gostress.charts = [];
-  return window.__gostress;
+  window.__crestload = window.__crestload || { charts: [] };
+  if (!Array.isArray(window.__crestload.charts)) window.__crestload.charts = [];
+  return window.__crestload;
 }
 
 function unregisterChart(chart) {

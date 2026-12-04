@@ -5,7 +5,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // RawKind distinguishes raw sample records.

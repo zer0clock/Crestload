@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func richReport() model.Report {
@@ -34,14 +34,14 @@ func richReport() model.Report {
 	report.Capacity = &model.CapacityEstimate{SLO: model.CapacitySLO{P95MS: 100, MaxFailureRate: 0.01, WindowSeconds: 10}, QPS: 42.5, Users: 5, SustainedSeconds: 10}
 	report.Generator = model.GeneratorSnapshot{State: model.HealthWarn, CPU: 0.5, GCCPU: 0.1, SchedP99MS: 2,
 		System: &model.SystemSnapshot{CPU: model.SystemCPU{Total: 0.4}, Memory: model.SystemMemory{UsedPercent: 0.5}}}
-	report.Environment = model.Environment{Hostname: "host", OS: "windows", Arch: "amd64", CPUs: 8, GoVersion: "go1.27", GostressVersion: "dev"}
+	report.Environment = model.Environment{Hostname: "host", OS: "windows", Arch: "amd64", CPUs: 8, GoVersion: "go1.27", CrestloadVersion: "dev"}
 	return report
 }
 
 func TestHTMLRichReport(t *testing.T) {
 	data := string(HTML(richReport()))
 	for _, want := range []string{
-		"<!doctype html>", "<title>gostress report run_html</title>", "shop", "结论",
+		"<!doctype html>", "<title>Crestload report run_html</title>", "shop", "结论",
 		"结果不可用于容量判断", "generator health critical", "门禁失败", "已因阈值提前中止",
 		"note one", "关键指标", "趋势", "阈值", "SLO 容量点", "42.5 QPS",
 		"请求", "事务", "错误", "状态码", "延迟分解", "生成端", "环境", "</html>",

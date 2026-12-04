@@ -7,7 +7,7 @@ import (
 
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // maxGroups bounds the metric group cardinality (labels come from trusted

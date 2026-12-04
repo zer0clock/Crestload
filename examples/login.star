@@ -3,11 +3,11 @@
 # 场景：登录 / Token 复用 / 加权任务 / 显式事务 / 条件分支。
 #
 # 运行示例（base URL 指向被测服务）：
-#   gostress run --script examples/login.star \
+#   crestload run --script examples/login.star \
 #       --base-url http://127.0.0.1:8080 --users 50 --duration 120s
 #
 # 环境变量（注册阶段可用 util.env 读取，也可由 --variables 提供 VU 变量）：
-#   GOSTRESS_USER / GOSTRESS_PASS
+#   CRESTLOAD_USER / CRESTLOAD_PASS
 #
 # 语法要点：
 #   * 顶层 = 注册阶段：只做 add_task/add_vu_start/add_vu_stop 与常量声明；
@@ -15,8 +15,8 @@
 #   * 任务函数可以声明一个 ctx 参数（推荐），也可以是无参函数。
 #   * ctx 变量是字符串键值，随 VU 生命周期保存（底层是 host.Vars()）。
 
-USER = util.env("GOSTRESS_USER", "demo")
-PASS = util.env("GOSTRESS_PASS", "secret")
+USER = util.env("CRESTLOAD_USER", "demo")
+PASS = util.env("CRESTLOAD_PASS", "secret")
 LOGIN_BODY = '{"username": "' + USER + '", "password": "' + PASS + '"}'
 
 def login(ctx):

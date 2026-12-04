@@ -3,7 +3,7 @@ package hostmon
 import (
 	"sort"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // This file converts raw cumulative counters into per-interval rates. Every

@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
+	"crestload/internal/control"
+	"crestload/internal/model"
 )
 
 func TestStartRunForwardsWSBaseURL(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func validValidator(t model.ScriptType, _ string) model.ValidationResult {

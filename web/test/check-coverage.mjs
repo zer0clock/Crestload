@@ -18,7 +18,7 @@ const thresholds = Object.assign({ lines: 100, branches: 100, functions: 100, st
 const exceptions = Array.isArray(ui.exceptions) ? ui.exceptions : [];
 const reportDir = path.join(root, '.harness', 'ui-coverage');
 const summaryPath = path.join(reportDir, 'coverage-summary.json');
-const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gostress-ui-coverage-'));
+const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'crestload-ui-coverage-'));
 
 const c8Bin = path.join(root, 'node_modules', 'c8', 'bin', 'c8.js');
 if (!fs.existsSync(c8Bin)) {

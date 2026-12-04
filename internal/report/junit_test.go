@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func sampleReport(status model.RunStatus) model.Report {

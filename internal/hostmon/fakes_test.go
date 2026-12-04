@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // fakeReader is a rawReader whose metric groups are supplied per test. A nil

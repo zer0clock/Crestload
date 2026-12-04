@@ -2,7 +2,7 @@
 """Run one tool at N users as ceil(N/500) target-port shards.
 
 One target listener accepts about 500 mixed HTTP+WS VUs on this host, so every
-tool gets one port per 500 users.  gostress/k6 use one process per port.
+tool gets one port per 500 users.  crestload/k6 use one process per port.
 Locust is one greenlet runtime per worker; it needs roughly one Python process
 per 125 users to use more than one CPU core, so each port gets ceil(500/125)
 independent Locust processes.  The caller wraps this script in run_one.py so
@@ -16,10 +16,10 @@ import subprocess
 import sys
 import time
 
-GOSTRESS = "/opt/bench/tools/gostress-linux-amd64-new"
+CRESTLOAD = "/opt/bench/tools/crestload-linux-amd64-new"
 K6 = "/opt/bench/tools/k6"
 LOCUST = "/opt/bench/venv/bin/locust"
-SCEN_GOSTRESS = "/opt/bench/scenarios/gostress.yaml"
+SCEN_CRESTLOAD = "/opt/bench/scenarios/crestload.yaml"
 SCEN_K6 = "/opt/bench/scenarios/k6.js"
 SCEN_LOCUST = "/opt/bench/scenarios/locustfile.py"
 TARGET_IP = os.environ.get("TARGET_IP", "192.0.2.107")
@@ -27,13 +27,13 @@ PORT_BASE = int(os.environ.get("PORT_BASE", "8080"))
 LOCUST_USERS_PER_PROC = int(os.environ.get("LOCUST_USERS_PER_PROC", "125"))
 
 
-def gostress_cmd(users, port, duration, out_dir, idx):
+def crestload_cmd(users, port, duration, out_dir, idx):
     base = "http://%s:%d" % (TARGET_IP, port)
     return [
-        GOSTRESS, "run", "-f", SCEN_GOSTRESS,
+        CRESTLOAD, "run", "-f", SCEN_CRESTLOAD,
         "--users", str(users), "--spawn-rate", str(max(1, users // 5)),
         "--duration", "%ds" % duration, "--quiet", "--log-level", "error",
-        "--report", os.path.join(out_dir, "gostress-%d.json" % idx),
+        "--report", os.path.join(out_dir, "crestload-%d.json" % idx),
         "--env", "BASE_URL=" + base,
         "--env", "WS_URL=ws://%s:%d/ws" % (TARGET_IP, port),
         "--env", "WS_FIXED_URL=ws://%s:%d/ws?mode=fixed" % (TARGET_IP, port),
@@ -74,7 +74,7 @@ def launch(cmd, out_dir, name, env):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--tool", required=True, choices=["gostress", "k6", "locust"])
+    ap.add_argument("--tool", required=True, choices=["crestload", "k6", "locust"])
     ap.add_argument("--users", type=int, required=True)
     ap.add_argument("--duration", type=int, default=60)
     ap.add_argument("--shard-size", type=int, default=500)
@@ -94,9 +94,9 @@ def main():
         env["WS_FIXED_URL"] = "ws://%s:%d/ws?mode=fixed" % (TARGET_IP, port)
         env["LOCUST_TARGET"] = "http://%s:%d" % (TARGET_IP, port)
         env["K6_NO_USAGE_REPORT"] = "true"
-        if args.tool == "gostress":
-            cmd = gostress_cmd(n, port, args.duration, args.out_dir, i)
-            p, log = launch(cmd, args.out_dir, "gostress-%d" % i, env)
+        if args.tool == "crestload":
+            cmd = crestload_cmd(n, port, args.duration, args.out_dir, i)
+            p, log = launch(cmd, args.out_dir, "crestload-%d" % i, env)
             procs.append((p, log))
             per_shard.append({"index": i, "users": n, "port": port, "pid": p.pid})
         elif args.tool == "k6":

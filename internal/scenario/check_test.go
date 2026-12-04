@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestTemplateRenderBasics(t *testing.T) {
@@ -20,14 +20,14 @@ func TestTemplateRenderBasics(t *testing.T) {
 	if got, _ := plain.Render(nil); got != "hello" {
 		t.Fatalf("render = %q", got)
 	}
-	t.Setenv("GOSTRESS_UNIT_ENV", "from-env")
+	t.Setenv("CRESTLOAD_UNIT_ENV", "from-env")
 	cases := []struct {
 		tpl  string
 		ctx  *RenderContext
 		want string
 	}{
-		{"{{env.GOSTRESS_UNIT_ENV}}", nil, "from-env"},
-		{"{{env.GOSTRESS_UNIT_MISSING|fallback}}", nil, "fallback"},
+		{"{{env.CRESTLOAD_UNIT_ENV}}", nil, "from-env"},
+		{"{{env.CRESTLOAD_UNIT_MISSING|fallback}}", nil, "fallback"},
 		{"vu={{vu.id}} it={{vu.iteration}}", &RenderContext{VUID: 7, Iteration: 3}, "vu=7 it=3"},
 		{"run={{run.id}}", &RenderContext{RunID: "r1"}, "run=r1"},
 		{"x={{x}} y={{vars.y}}", &RenderContext{Vars: map[string]string{"x": "1", "y": "2"}}, "x=1 y=2"},

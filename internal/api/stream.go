@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {

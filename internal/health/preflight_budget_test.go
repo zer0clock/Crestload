@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
-	"gostress/internal/platform"
+	"crestload/internal/model"
+	"crestload/internal/platform"
 )
 
 // TestPortBudgetModelsTimeWaitChurn reproduces the field failure: 10,000 VUs

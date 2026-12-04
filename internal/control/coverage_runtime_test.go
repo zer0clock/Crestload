@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/engine"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 type blockingFactory struct{ release chan struct{} }
@@ -80,7 +80,7 @@ func TestManagerWithoutStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitInactive(t, mgr, 5*time.Second)
-	if items, total, err := mgr.List(10, 0); err != nil || items != nil || total != 0 {
+	if items, total, err := mgr.List(10, 0, model.RunListFilter{}); err != nil || items != nil || total != 0 {
 		t.Fatalf("List without store = %v/%d, %v", items, total, err)
 	}
 	if err := mgr.Delete("run_x"); !errors.Is(err, ErrRunNotFound) {

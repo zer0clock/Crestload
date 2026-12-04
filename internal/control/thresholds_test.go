@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
+	"crestload/internal/engine"
+	"crestload/internal/model"
 )
 
 func quietLogger() *slog.Logger {

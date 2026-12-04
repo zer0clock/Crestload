@@ -1,6 +1,6 @@
 package control
 
-import "gostress/internal/model"
+import "crestload/internal/model"
 
 // computeValidity decides whether a finished run's numbers support a capacity
 // conclusion. The reasons are user visible; an empty list means valid.

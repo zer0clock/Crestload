@@ -204,7 +204,7 @@ export function runPage(container, ctx) {
           <section class="card">
             <div class="section-title">
               <h2>压测机实时</h2>
-              <span class="section-hint">整机指标包含同机被测服务；进程指标仅 gostress 自身</span>
+              <span class="section-hint">整机指标包含同机被测服务；进程指标仅 Crestload 自身</span>
             </div>
             <div id="system-notice"></div>
             <div class="chart-grid" id="system-charts">

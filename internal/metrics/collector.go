@@ -1,4 +1,4 @@
-// Package metrics collects gostress run metrics: request/transaction outcome
+// Package metrics collects crestload run metrics: request/transaction outcome
 // counters, HDR latency distributions, per-name aggregates, one-second series,
 // sampled errors and immutable snapshots.
 //
@@ -15,7 +15,7 @@ import (
 
 	hdrhistogram "github.com/HdrHistogram/hdrhistogram-go"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const (

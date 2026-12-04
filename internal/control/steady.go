@@ -1,6 +1,6 @@
 package control
 
-import "gostress/internal/model"
+import "crestload/internal/model"
 
 // computeSteady aggregates the post-warm-up part of the run from the 1s series.
 // Percentiles are averages of per-second P95 buckets, so this is a trend view;

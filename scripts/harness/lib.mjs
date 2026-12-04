@@ -25,7 +25,7 @@ export function run(command, args = [], options = {}) {
 }
 
 export function goCommand() {
-  return process.env.GOSTRESS_GO || process.env.GO || 'go';
+  return process.env.CRESTLOAD_GO || process.env.GO || 'go';
 }
 
 export function goListPackages() {

@@ -10,8 +10,8 @@ import (
 
 	"github.com/DATA-DOG/go-sqlmock"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func postgresTestRT(t *testing.T, d deps) *Runtime {
@@ -35,7 +35,7 @@ func TestBuildPostgresDSN(t *testing.T) {
 		Host: "db.internal", Port: 5433, User: "app", Password: "p@ss word", Database: "load test",
 		SSLMode: "require", DialTimeout: 3 * time.Second, Params: map[string]string{"search_path": "public"},
 	})
-	for _, want := range []string{"postgres://", "app:", "db.internal:5433", "sslmode=require", "search_path=public", "connect_timeout=3", "application_name=gostress"} {
+	for _, want := range []string{"postgres://", "app:", "db.internal:5433", "sslmode=require", "search_path=public", "connect_timeout=3", "application_name=crestload"} {
 		if !strings.Contains(dsn, want) {
 			t.Fatalf("dsn %q missing %q", dsn, want)
 		}

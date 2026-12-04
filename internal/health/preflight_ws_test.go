@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestPreflightWSBaseDNSFailure(t *testing.T) {

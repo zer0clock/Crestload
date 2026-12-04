@@ -58,7 +58,7 @@ export function hostPage(container, ctx) {
         <div class="page-head">
           <div>
             <h1>压测机</h1>
-            <p class="page-sub">gostress 所在主机的实时资源水位。整机指标包含同机被测服务，进程指标仅统计 gostress 自身。</p>
+            <p class="page-sub">Crestload 所在主机的实时资源水位。整机指标包含同机被测服务，进程指标仅统计 Crestload 自身。</p>
           </div>
           <div class="page-head-actions">
             <span class="conn" id="host-conn">连接中</span>
@@ -191,7 +191,7 @@ export function hostPage(container, ctx) {
               <div id="host-nics"></div>
             </section>
             <section class="card">
-              <header class="card-head"><div><h2>gostress 进程</h2><span class="card-head-hint">进程指标单独展示</span></div></header>
+              <header class="card-head"><div><h2>Crestload 进程</h2><span class="card-head-hint">进程指标单独展示</span></div></header>
               <div id="host-process"></div>
             </section>
           </div>

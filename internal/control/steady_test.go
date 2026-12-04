@@ -3,7 +3,7 @@ package control
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestComputeSteady(t *testing.T) {

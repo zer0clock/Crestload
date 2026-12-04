@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func mqttTestRuntime(t *testing.T, broker *fakeMQTTBroker, cfg *exec.MQTTConfig) (*Runtime, *VU) {

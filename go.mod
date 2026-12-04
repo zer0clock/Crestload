@@ -1,4 +1,4 @@
-module gostress
+module crestload
 
 go 1.27.4
 

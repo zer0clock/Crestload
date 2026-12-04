@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
+	"crestload/internal/control"
+	"crestload/internal/model"
 )
 
 func TestHandleReportHTML(t *testing.T) {

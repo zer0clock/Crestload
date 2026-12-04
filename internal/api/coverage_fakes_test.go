@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/control"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 // fakeManager is a programmable RunManager.
@@ -28,6 +28,8 @@ type fakeManager struct {
 	deleteErr     error
 	report        model.Report
 	reportErr     error
+	reports       map[string]model.Report
+	reportCalls   int
 	snapshot      model.Snapshot
 	snapshotErr   error
 	snapshotLimit int
@@ -36,6 +38,7 @@ type fakeManager struct {
 	listErr       error
 	listLimit     int
 	listOffset    int
+	listFilter    model.RunListFilter
 	subCh         chan model.Event
 	subErr        error
 	unsubCount    int
@@ -51,16 +54,26 @@ func (f *fakeManager) Start(_ context.Context, cfg model.RunConfig, _ model.Scri
 	f.lastConfig = cfg
 	return f.startSnap, f.startErr
 }
-func (f *fakeManager) Stop(string) error                   { return f.stopErr }
-func (f *fakeManager) Abort(string) error                  { return f.abortErr }
-func (f *fakeManager) Delete(string) error                 { return f.deleteErr }
-func (f *fakeManager) Report(string) (model.Report, error) { return f.report, f.reportErr }
+func (f *fakeManager) Stop(string) error   { return f.stopErr }
+func (f *fakeManager) Abort(string) error  { return f.abortErr }
+func (f *fakeManager) Delete(string) error { return f.deleteErr }
+func (f *fakeManager) Report(id string) (model.Report, error) {
+	f.reportCalls++
+	if f.reports != nil {
+		report, ok := f.reports[id]
+		if !ok {
+			return model.Report{}, control.ErrRunNotFound
+		}
+		return report, f.reportErr
+	}
+	return f.report, f.reportErr
+}
 func (f *fakeManager) Snapshot(_ string, limit int) (model.Snapshot, error) {
 	f.snapshotLimit = limit
 	return f.snapshot, f.snapshotErr
 }
-func (f *fakeManager) List(limit, offset int) ([]model.RunSummary, int, error) {
-	f.listLimit, f.listOffset = limit, offset
+func (f *fakeManager) List(limit, offset int, filter model.RunListFilter) ([]model.RunSummary, int, error) {
+	f.listLimit, f.listOffset, f.listFilter = limit, offset, filter
 	return f.listItems, f.listTotal, f.listErr
 }
 func (f *fakeManager) Artifacts(string) (map[string][]byte, error) {

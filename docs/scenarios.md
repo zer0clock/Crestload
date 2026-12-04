@@ -1,4 +1,4 @@
-# YAML 场景语法（gostress v1）
+# YAML 场景语法（crestload v1）
 
 YAML 场景在编译期转换为不可变执行计划，热路径不经过解释器，适合追求极限吞吐的压测。
 
@@ -144,8 +144,8 @@ variables:
 - CLI：
 
 ```powershell
-.\dist\gostress.exe validate -f examples/shop.yaml
-.\dist\gostress.exe validate -f examples/shop.yaml --json
+.\dist\crestload.exe validate -f examples/shop.yaml
+.\dist\crestload.exe validate -f examples/shop.yaml --json
 ```
 
 - Web UI 的 POST /api/v1/scripts/validate 返回 errors[].line/column。

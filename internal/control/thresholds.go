@@ -3,7 +3,7 @@ package control
 import (
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // mergeThresholds merges scenario-level thresholds (first) with run-level

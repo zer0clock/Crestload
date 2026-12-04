@@ -135,7 +135,7 @@ function connectionBlock(kind) {
     case 'kafka':
       return {
         brokers: ['127.0.0.1:9092'],
-        client_id: 'gostress',
+        client_id: 'crestload',
         tls_skip_verify: false,
         acks: 'all',
         dial_timeout_ms: 5000,

@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // fakeHost is a thread-safe exec.Host used by the tests. Each VU gets its own

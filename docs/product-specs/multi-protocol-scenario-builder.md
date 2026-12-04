@@ -15,7 +15,7 @@
 1. 新建场景 → 添加 HTTP 接口 → 添加 MySQL 点击查询 → 放到同一事务 → 保存 → 去压测。
 2. 定义 browse(3) / checkout(1) 两个事务，压测后看到两个事务各自 TPS。
 3. 配置 Kafka produce 与 consume 接口，验证消息链路吞吐。
-4. 导出场景 JSON，在另一台 gostress 导入并运行。
+4. 导出场景 JSON，在另一台 crestload 导入并运行。
 
 ## 功能需求
 

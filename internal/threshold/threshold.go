@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // ParseCLI parses a global threshold shorthand such as "qps>=1000" or

@@ -3,7 +3,7 @@ package health
 import (
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestNormalizeThresholdsClampsEveryPair(t *testing.T) {

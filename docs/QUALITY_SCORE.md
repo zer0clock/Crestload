@@ -28,9 +28,9 @@
 | report | A | Go 100%；JUnit/HTML(SVG)/compare/capacity 全分支 | 图表为静态 SVG（无交互，预期） |
 | platform | A | Go 100%（Windows）；Unix 文件由 CI Linux 覆盖 | Unix 侧依赖 CI |
 | version | A | Go 100% | 无 |
-| cmd/gostress | A | Go 100%；entry/core/CLI smoke | 无 |
+| cmd/crestload | A | Go 100%；entry/core/CLI smoke | 无 |
 | examples/mockapi | A | Go 100%；fixture 行为 | 无 |
-| web UI | A | Node c8 26/26 文件四维 100%；场景构建器 + 阈值/负载模型编辑器 + 报告洞察卡片 + 历史对比页 | 构建器仅导入自身 JSON、datasets 编辑未做（已记债务） |
+| web UI | A | Node c8 26/26 文件四维 100%；场景构建器 + 阈值/负载模型编辑器 + 报告洞察卡片 + 历史对比页 + 历史分页/全选/批量删除与导出 | 构建器仅导入自身 JSON、datasets 编辑未做（已记债务） |
 | docs | A | 索引/AGENTS/ARCHITECTURE/required docs + 链接检查 | 无 |
 | CI | A- | test/race/harness（Windows+Linux）/cross-build/doc-freshness | 首次远端执行待观察 |
 | 覆盖率门禁 | A | Go 全仓 statements/functions 100%，无例外；前端 26 文件四维 100%，无例外 | Go 无原生 branch 指标，已记录 |

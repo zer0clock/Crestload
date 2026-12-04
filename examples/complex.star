@@ -10,10 +10,10 @@
 #
 # 目标接口为演示用途的假想 REST 服务；此文件同时用作语法/API 回归样例。
 # 运行：
-#   gostress run --script examples/complex.star \
+#   crestload run --script examples/complex.star \
 #       --base-url http://127.0.0.1:8080 --users 20 --duration 60s
 
-API = util.env("GOSTRESS_API_PREFIX", "/api/v1")
+API = util.env("CRESTLOAD_API_PREFIX", "/api/v1")
 REGIONS = ["cn", "us", "eu"]
 CONTENT_TYPES = ["application/json", "application/json; charset=utf-8"]
 
@@ -99,7 +99,7 @@ def flaky_flow(ctx):
     ctx.set("flaky_done_ms", str(util.now_ms()))
 
 def auto_flow(ctx):
-    # 不显式调用 transaction：gostress 用任务名 "auto" 自动记录一次事务。
+    # 不显式调用 transaction：crestload 用任务名 "auto" 自动记录一次事务。
     headers = auth_headers(ctx)
     http.get(API + "/health", name="GET /health", headers=headers)
     http.get(API + "/version", name="GET /version", headers=headers, expect_status=[200, 404])

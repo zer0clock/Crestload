@@ -246,7 +246,7 @@ test('fmtMount compacts Windows drives, unix mounts and passthrough values', () 
   assert.equal(fmtMount('D:'), 'D:');
   assert.equal(fmtMount('/'), '/');
   assert.equal(fmtMount('/var'), '/var');
-  assert.equal(fmtMount('/var/lib/gostress/data'), '/var/…/data');
+  assert.equal(fmtMount('/var/lib/crestload/data'), '/var/…/data');
   assert.equal(fmtMount('relative/path'), 'relative/path');
   assert.equal(fmtMount(null), '—');
   assert.equal(fmtMount(''), '—');

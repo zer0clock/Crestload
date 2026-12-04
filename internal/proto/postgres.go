@@ -11,8 +11,8 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // openPostgresPool is the production pool opener. It does not connect until the
@@ -35,7 +35,7 @@ func buildPostgresDSN(cfg exec.PostgresConfig) string {
 	}
 	query.Set("sslmode", sslMode)
 	if _, ok := query["application_name"]; !ok {
-		query.Set("application_name", "gostress")
+		query.Set("application_name", "crestload")
 	}
 	if cfg.DialTimeout > 0 {
 		query.Set("connect_timeout", strconv.Itoa(int(cfg.DialTimeout/time.Second)))

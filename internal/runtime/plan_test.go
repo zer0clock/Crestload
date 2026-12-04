@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestCompiledPlanYAML(t *testing.T) {

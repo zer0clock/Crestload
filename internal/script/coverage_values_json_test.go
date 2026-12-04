@@ -8,8 +8,8 @@ import (
 
 	"go.starlark.net/starlark"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func TestNewResponseValueBranches(t *testing.T) {

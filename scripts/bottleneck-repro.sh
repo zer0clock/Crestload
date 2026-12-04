@@ -7,7 +7,7 @@
 # "cannot assign requested address"，用来验证生成端在风暴下的自保行为。
 # 目标地址刻意用本机非回环 IP：tcp_tw_reuse=2 只对回环生效，会掩盖问题。
 #
-# 产物（默认 /tmp/gostress-storm）：report.json、cpu.pprof、run.*.log。
+# 产物（默认 /tmp/crestload-storm）：report.json、cpu.pprof、run.*.log。
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -15,7 +15,7 @@ USERS="${1:-3000}"
 TIMEOUT="${2:-500ms}"
 DURATION="${3:-60s}"
 SCENARIO="${4:-$ROOT/examples/benchmark.yaml}"
-OUT="${OUT:-/tmp/gostress-storm}"
+OUT="${OUT:-/tmp/crestload-storm}"
 TARGET_IP="${TARGET_IP:-$(hostname -I | awk '{print $1}')}"
 PORT="${PORT:-19200}"
 PROFILE_SECONDS="${PROFILE_SECONDS:-15}"
@@ -23,7 +23,7 @@ MOCK_DELAY_MS="${MOCK_DELAY_MS:-1200}"
 
 mkdir -p "$OUT"
 # rz/scp 上传的二进制会丢失可执行位，这里补一次。
-chmod +x "$ROOT/dist/gostress-linux-amd64" "$ROOT/dist/mockapi-linux-amd64" 2>/dev/null || true
+chmod +x "$ROOT/dist/crestload-linux-amd64" "$ROOT/dist/mockapi-linux-amd64" 2>/dev/null || true
 
 # blackhole 靶机：accept 后既不读也不关，客户端超时关闭的 socket 会停在
 # FIN_WAIT_2 并继续占用本地端口 60s——这是本地复现 EADDRNOTAVAIL 的关键。
@@ -66,7 +66,7 @@ ulimit -n 1048576 2>/dev/null || true
 
 echo "storm: users=$USERS timeout=$TIMEOUT duration=$DURATION target=http://$TARGET_IP:$PORT delay=${MOCK_DELAY_MS}ms"
 
-"$ROOT/dist/gostress-linux-amd64" run -f "$SCENARIO" \
+"$ROOT/dist/crestload-linux-amd64" run -f "$SCENARIO" \
   --base-url "http://$TARGET_IP:$PORT" \
   --users "$USERS" --spawn-rate "$USERS" --duration "$DURATION" \
   --timeout "$TIMEOUT" --no-http-trace \

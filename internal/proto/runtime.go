@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"sync"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // Runtime owns run-scoped protocol resources: MySQL pools, ClickHouse clients

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestHostBaseURLWinsOverOption(t *testing.T) {

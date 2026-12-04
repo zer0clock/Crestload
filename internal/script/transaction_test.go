@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func TestExplicitTransactionOutcomes(t *testing.T) {

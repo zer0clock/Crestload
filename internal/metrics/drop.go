@@ -3,7 +3,7 @@ package metrics
 import (
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // RecordScheduled counts planned arrival-rate iterations.

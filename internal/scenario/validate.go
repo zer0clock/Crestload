@@ -1,7 +1,7 @@
 package scenario
 
 import (
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // Validate parses a YAML scenario and returns the API validation result. It

@@ -1,13 +1,13 @@
 # 专业化能力演进（L1.5 → L2）
 
 - **状态**：✅ 已完成（2026-11-27 全量门禁与 E2E 通过，归档）
-- **Owner**：gostress maintainers
+- **Owner**：crestload maintainers
 - **创建**：2026-11-26
 - **依据**：docs/PRODUCT_SENSE.md、ARCHITECTURE.md、tech-debt-tracker.md；竞品分析见对话记录/外部文档
 
 ## 目标
 
-把 gostress 从“可信的生成器”升级为“能定论、能进门禁、能复核”的专业单机压测工具：
+把 crestload 从“可信的生成器”升级为“能定论、能进门禁、能复核”的专业单机压测工具：
 
 1. 阈值门禁 + 退出码 `0/99/108` + JUnit/JSON/自包含 HTML，可在 CI 当门禁。
 2. 负载模型：`stages`、graceful stop、`constant-arrival-rate`/`ramping-arrival-rate`、`dropped_iterations`；旧配置行为等价。
@@ -51,7 +51,7 @@
 - 场景 v1/v2 顶层 `thresholds:`；`control.Runtime` 增加 `Thresholds()`。
 - control：tick 上仅评估 `AbortOnFail`（超过 delay 才生效）；finish 全量评估写入报告；SSE `threshold` 事件。
 - CLI：`--threshold`、`--env`、`--var`、`--json`、`--report-junit`；退出码 99/108。
-  先把 `cmd/gostress/main.go` 的 `exitOnErr`/`printUsage` 抽到新文件（该文件 grandfather 上限 70 行），再扩展退出码。
+  先把 `cmd/crestload/main.go` 的 `exitOnErr`/`printUsage` 抽到新文件（该文件 grandfather 上限 70 行），再扩展退出码。
 - UI：`threshold-model.js` 纯函数 + 首页门禁编辑 + 报告阈值卡片。
 
 ## 验收（每个切片）

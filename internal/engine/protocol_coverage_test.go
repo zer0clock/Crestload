@@ -5,10 +5,10 @@ import (
 	"errors"
 	"testing"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/proto"
-	"gostress/internal/scenario"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/proto"
+	"crestload/internal/scenario"
 )
 
 type failingProtocolFactory struct{ idleFactory }

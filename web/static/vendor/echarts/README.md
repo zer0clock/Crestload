@@ -6,7 +6,7 @@
 - License: Apache-2.0 (see LICENSE)
 - Notice: see NOTICE
 
-This file is vendored so the gostress single binary stays offline and needs no
+This file is vendored so the crestload single binary stays offline and needs no
 Node build step. Loaded with:
 
   <script src="/vendor/echarts/echarts.min.js"></script>

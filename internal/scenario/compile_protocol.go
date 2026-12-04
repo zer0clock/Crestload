@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func (b *builder) compileHTTPEndpoint(def *yamlHTTPEndpoint, name, group string) Step {

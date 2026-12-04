@@ -139,7 +139,7 @@ func TestReadRegistryDWORDRejectsNonDWORDType(t *testing.T) {
 }
 
 func TestReadRegistryDWORDMissingSubkey(t *testing.T) {
-	if _, err := readRegistryDWORD(`SYSTEM\GostressNoSuchSubkeyForTest`, "Any"); err == nil {
+	if _, err := readRegistryDWORD(`SYSTEM\CrestloadNoSuchSubkeyForTest`, "Any"); err == nil {
 		t.Fatal("readRegistryDWORD(missing subkey) returned no error")
 	}
 }

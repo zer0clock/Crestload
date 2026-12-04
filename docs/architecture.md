@@ -1,4 +1,4 @@
-# gostress 架构（历史指向）
+# Crestload 架构（历史指向）
 
 架构文档已迁移到仓库根 [ARCHITECTURE.md](../ARCHITECTURE.md)。
 

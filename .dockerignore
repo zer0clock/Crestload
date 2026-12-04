@@ -5,6 +5,8 @@
 .github
 .agents
 .harness
+.tmp
+output
 project-harness
 node_modules
 web/test
@@ -20,8 +22,19 @@ coverage.html
 *.log
 data
 data-test
+服务器压测日志
+*.zip
+$*
+
+# 凭据、密钥与本地环境文件不进入构建上下文（构建阶段会 COPY . .）。
+.env
+.env.*
+*.pem
+*.key
+*.crt
+*.p12
 
 # 预构建路径（Dockerfile.prebuilt）只放行 linux 二进制，其余 dist 产物不进上下文。
 dist/*
-!dist/gostress-linux-amd64
-!dist/gostress-linux-arm64
+!dist/crestload-linux-amd64
+!dist/crestload-linux-arm64

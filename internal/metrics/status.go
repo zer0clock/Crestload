@@ -3,7 +3,7 @@ package metrics
 import (
 	"sort"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // RecordStatus counts one HTTP response status code (100-599). Codes outside

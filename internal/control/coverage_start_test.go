@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/engine"
-	"gostress/internal/model"
-	"gostress/internal/store"
+	"crestload/internal/engine"
+	"crestload/internal/model"
+	"crestload/internal/store"
 )
 
 // stubRuntime lets tests vary Info/BaseURL/factory behaviour without a real

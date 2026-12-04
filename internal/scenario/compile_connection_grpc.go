@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // resolveGRPCConnection renders one gRPC connection declaration.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func chRuntime(t *testing.T, base string) (*Runtime, exec.Connection) {

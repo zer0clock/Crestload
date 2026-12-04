@@ -3,7 +3,7 @@ package runtime
 import (
 	"testing"
 
-	"gostress/internal/scenario"
+	"crestload/internal/scenario"
 )
 
 func TestPlanNilCompiled(t *testing.T) {

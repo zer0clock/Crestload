@@ -1,4 +1,4 @@
-// HTTP client for the gostress v1 REST API. All failures become ApiError so
+// HTTP client for the crestload v1 REST API. All failures become ApiError so
 // pages can show the server-provided code/message.
 
 export const API_BASE = '/api/v1';
@@ -28,7 +28,7 @@ const ERROR_CODE_MESSAGES = {
   internal: '服务端内部错误',
   invalid_json: '请求体 JSON 格式错误',
   method_not_allowed: '请求方法不被允许',
-  network_error: '无法连接 gostress 服务',
+  network_error: '无法连接 Crestload 服务',
 };
 
 function translateError(code, serverMessage) {
@@ -43,7 +43,7 @@ function translateError(code, serverMessage) {
 function describeNetworkError(error) {
   if (error && error.name === 'AbortError') return null;
   const detail = error && error.message ? error.message : '网络错误';
-  return '无法连接 gostress 服务（' + detail + '）';
+  return '无法连接 Crestload 服务（' + detail + '）';
 }
 
 async function request(path, options = {}) {
@@ -183,4 +183,10 @@ export function hostStreamUrl() {
 
 export function exportUrl(runId) {
   return API_BASE + '/runs/' + encodeId(runId) + '/export.zip';
+}
+
+/** Bulk export of several runs as one zip; `runIds` is joined into one query. */
+export function exportManyUrl(runIds) {
+  const ids = (Array.isArray(runIds) ? runIds : []).map((id) => encodeURIComponent(String(id))).join(',');
+  return API_BASE + '/runs/export.zip?ids=' + ids;
 }

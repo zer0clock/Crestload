@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/targetmetrics"
+	"crestload/internal/model"
+	"crestload/internal/targetmetrics"
 )
 
 // targetScraper is the target metrics client surface (seam for tests).

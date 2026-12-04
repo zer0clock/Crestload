@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const mib = 1024 * 1024 // mebibyte, matches the model's MB units
@@ -80,7 +80,7 @@ func buildFullReader() *fakeReader {
 }
 
 func TestFirstSampleWarmupAndSecondSampleRates(t *testing.T) {
-	sampler := newTestSampler(t, buildFullReader(), Options{DataDir: "/data/gostress"})
+	sampler := newTestSampler(t, buildFullReader(), Options{DataDir: "/data/crestload"})
 	base := time.Unix(1700000000, 0)
 
 	sampler.collect(base)
@@ -171,7 +171,7 @@ func TestCurrentReturnsDeepCopy(t *testing.T) {
 	reader.memory = func() (rawMemory, bool) {
 		return rawMemory{TotalBytes: 1024 * mib, UsedBytes: 960 * mib, AvailableBytes: 0}, true
 	}
-	sampler := newTestSampler(t, reader, Options{DataDir: "/data/gostress"})
+	sampler := newTestSampler(t, reader, Options{DataDir: "/data/crestload"})
 	base := time.Unix(1700000000, 0)
 	sampler.collect(base)
 	sampler.collect(base.Add(time.Second))
@@ -445,7 +445,7 @@ func TestDiskUsageFailuresAreSkipped(t *testing.T) {
 			return rawUsage{TotalBytes: 100 * mib, UsedBytes: 25 * mib, FreeBytes: 75 * mib}, true
 		},
 	}
-	sampler := newTestSampler(t, reader, Options{DataDir: "/data/gostress"})
+	sampler := newTestSampler(t, reader, Options{DataDir: "/data/crestload"})
 	sampler.collect(time.Unix(1700000000, 0))
 	snapshot := mustCurrent(t, sampler)
 	if len(snapshot.Disks) != 1 || snapshot.Disks[0].Mount != "/data" {
@@ -458,7 +458,7 @@ func TestDiskUsageFailuresAreSkipped(t *testing.T) {
 	// When every usage read fails, the sample is still produced.
 	reader.usage = func(string) (rawUsage, bool) { return rawUsage{}, false }
 	reader.partitions = func() ([]rawPartition, bool) { return nil, false }
-	failing := newTestSampler(t, reader, Options{DataDir: "/data/gostress"})
+	failing := newTestSampler(t, reader, Options{DataDir: "/data/crestload"})
 	failing.collect(time.Unix(1700000000, 0))
 	empty := mustCurrent(t, failing)
 	if len(empty.Disks) != 0 || empty.DataDisk.TotalMB != 0 {
@@ -654,7 +654,7 @@ func TestConcurrentAccessIsRaceFree(t *testing.T) {
 			return rawProcess{CPUSeconds: 1, CPUOK: true, RSSMB: 64, HeapBytes: 32 * mib, Goroutines: 10, Threads: 8, ThreadsOK: true, OpenFDs: 4, OpenFDsOK: true, ReadBytes: 100, WriteBytes: 200, IOOK: true}, true
 		},
 	}
-	sampler := newTestSampler(t, reader, Options{Interval: 2 * time.Millisecond, DataDir: "/data/gostress"})
+	sampler := newTestSampler(t, reader, Options{Interval: 2 * time.Millisecond, DataDir: "/data/crestload"})
 	sampler.loadStatic = func() model.HostInfo { return model.HostInfo{Hostname: "race"} }
 
 	ctx, cancel := context.WithCancel(context.Background())

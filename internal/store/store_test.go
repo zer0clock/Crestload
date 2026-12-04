@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func TestScriptCRUD(t *testing.T) {
@@ -98,7 +98,7 @@ func TestRunLifecycle(t *testing.T) {
 	if err := s.FinishRun(report); err != nil {
 		t.Fatal(err)
 	}
-	runs, total, err := s.ListRuns(10, 0)
+	runs, total, err := s.ListRuns(10, 0, model.RunListFilter{})
 	if err != nil || total != 1 || len(runs) != 1 {
 		t.Fatalf("list runs: %v total=%d runs=%+v", err, total, runs)
 	}

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // TestLocalSocketErrorsSurfaceThePortExhaustionReason covers the diagnosis that

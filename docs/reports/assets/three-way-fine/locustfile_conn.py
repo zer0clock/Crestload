@@ -3,7 +3,7 @@ connections plus the shared HTTP keep-alive pool.
 
 N_CONNS=1 -> HTTP only; N_CONNS=2..5 -> identical work (WS weight sums to 4),
 spread over N-1 persistent connections (/ws?ch=0..N-2).  This mirrors
-gostress connN.yaml so the two tools can be compared at matched topology.
+crestload connN.yaml so the two tools can be compared at matched topology.
 """
 import base64
 import os

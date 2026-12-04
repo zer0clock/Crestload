@@ -4,11 +4,11 @@ import (
 	"strings"
 	"sync"
 
-	"gostress/internal/dataset"
-	"gostress/internal/exec"
-	"gostress/internal/model"
-	"gostress/internal/proto"
-	"gostress/internal/scenario"
+	"crestload/internal/dataset"
+	"crestload/internal/exec"
+	"crestload/internal/model"
+	"crestload/internal/proto"
+	"crestload/internal/scenario"
 )
 
 // YAMLFactory builds VU executors for a compiled YAML scenario and owns the

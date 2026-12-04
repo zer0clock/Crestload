@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/platform"
+	"crestload/internal/model"
+	"crestload/internal/platform"
 )
 
 const dnsLookupTimeout = 3 * time.Second
@@ -78,7 +78,7 @@ func verifyDataDir(dir string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	file, err := createTempFile(dir, ".gostress-preflight-*")
+	file, err := createTempFile(dir, ".crestload-preflight-*")
 	if err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func portBudgetWarnings(cfg model.RunConfig, limits platform.Limits, users int, 
 		return nil
 	}
 	return []model.PreflightWarning{warning("port_budget_low",
-		fmt.Sprintf("配置 %d 个虚拟用户：每 VU 约 %d 个常驻连接（HTTP 1 + 复用 WS %d）≈ %d 个端口；目标开始超时后，被放弃的连接会在 TIME_WAIT 中占用端口 60 秒，按当前超时 %s 估算还需约 %d 个（tcp_tw_reuse=%s）；本机动态端口只有 %d 个，合计约 %d > %d，届时会出现 “cannot assign requested address”。请先修目标超时，或执行 sudo cp deploy/sysctl-99-gostress.conf /etc/sysctl.d/99-gostress.conf && sudo sysctl --system 扩大端口范围并启用 TIME_WAIT 复用", users, perVU, demand.ReusedWebSockets, persistent, timeout, churn, twReuseLabel(limits), limits.DynamicPorts, need, limits.DynamicPorts))}
+		fmt.Sprintf("配置 %d 个虚拟用户：每 VU 约 %d 个常驻连接（HTTP 1 + 复用 WS %d）≈ %d 个端口；目标开始超时后，被放弃的连接会在 TIME_WAIT 中占用端口 60 秒，按当前超时 %s 估算还需约 %d 个（tcp_tw_reuse=%s）；本机动态端口只有 %d 个，合计约 %d > %d，届时会出现 “cannot assign requested address”。请先修目标超时，或执行 sudo cp deploy/sysctl-99-crestload.conf /etc/sysctl.d/99-crestload.conf && sudo sysctl --system 扩大端口范围并启用 TIME_WAIT 复用", users, perVU, demand.ReusedWebSockets, persistent, timeout, churn, twReuseLabel(limits), limits.DynamicPorts, need, limits.DynamicPorts))}
 }
 
 // timeWaitReuse reports whether TIME_WAIT sockets may be reused for new outbound
@@ -178,7 +178,7 @@ func twReuseLabel(limits platform.Limits) string {
 	return "unknown"
 }
 
-// containerWarnings flags container-specific costs. gostress cannot tell from
+// containerWarnings flags container-specific costs. crestload cannot tell from
 // inside which Docker network mode is in use, so the message states the
 // assumption instead of claiming a mode.
 func containerWarnings(limits platform.Limits, users int) []model.PreflightWarning {

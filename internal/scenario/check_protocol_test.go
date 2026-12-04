@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestProtocolStepCheck(t *testing.T) {

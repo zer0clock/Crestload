@@ -144,7 +144,7 @@ export const HOST_CHARTS = [
   {
     id: 'host-process-mem',
     title: '进程内存',
-    hint: 'gostress 进程 RSS / Heap',
+    hint: 'Crestload 进程 RSS / Heap',
     unit: 'mb',
     series: [
       { key: 'rss', label: 'RSS', color: 'accent2', area: true },
@@ -154,7 +154,7 @@ export const HOST_CHARTS = [
   {
     id: 'host-goroutines',
     title: 'Goroutine',
-    hint: 'gostress 进程',
+    hint: 'Crestload 进程',
     unit: 'count',
     series: [{ key: 'goroutines', label: 'Goroutines', color: 'warn', area: true }],
   },
@@ -165,7 +165,9 @@ export function runBusinessRows(series, baseMs = 0) {
   const points = Array.isArray(series) ? series : [];
   const offset = Number.isFinite(Number(baseMs)) ? Number(baseMs) : 0;
   return points
-    .filter((point) => point && Number.isFinite(point.t))
+    // The final bucket of a finished run covers less than a full second; it is
+    // flagged Partial and would plot as a drop to ~0, so business rates skip it.
+    .filter((point) => point && Number.isFinite(point.t) && point.partial !== true)
     .map((point) => ({
       t: offset + point.t * 1000,
       qps: num(point.qps),

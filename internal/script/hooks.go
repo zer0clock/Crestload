@@ -7,7 +7,7 @@ import (
 
 	"go.starlark.net/starlark"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // MaxSummaryFiles/SummaryFileBytes bound add_summary output.

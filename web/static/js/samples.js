@@ -84,7 +84,7 @@ export const SCRIPT_SAMPLES = [
     type: 'starlark',
     description: '注册一个任务，显式记录一个 browse 事务并检查响应。',
     content: [
-      '# gostress Starlark 示例：登录后浏览商品列表',
+      '# Crestload Starlark 示例：登录后浏览商品列表',
       'def browse(ctx):',
       '    http.get(ctx, "/", name="GET /", expect_status=[200])',
       '',
@@ -111,7 +111,7 @@ export const SCRIPT_SAMPLES = [
     type: 'starlark',
     description: 'VU 启动时写入 token，按权重执行两个任务。',
     content: [
-      '# gostress Starlark 示例：VU 钩子 + 多任务权重',
+      '# Crestload Starlark 示例：VU 钩子 + 多任务权重',
       'def vu_start(ctx):',
       '    ctx.set("token", util.env("DEMO_TOKEN", "demo-token"))',
       '',

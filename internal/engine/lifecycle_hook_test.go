@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 type hookFactory struct {

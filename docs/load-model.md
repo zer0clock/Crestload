@@ -1,6 +1,6 @@
 # 负载模型（load model）
 
-负载模型决定“压测机如何产生请求”。gostress 支持闭模型（固定 VU）与开模型（固定到达率）
+负载模型决定“压测机如何产生请求”。crestload 支持闭模型（固定 VU）与开模型（固定到达率）
 两类执行器，用 `profile` 描述阶段曲线。实现：`internal/model/profile.go`（校验/插值）、
 `internal/engine/profile.go`（闭模型调度）、`internal/engine/arrival.go`（开模型调度）。
 
@@ -53,11 +53,11 @@
 
 ```powershell
 # 闭模型：30s 爬到 200 VU，稳态 10 分钟，30s 退坡
-gostress run -f examples/shop.yaml --executor ramping-vus `
+crestload run -f examples/shop.yaml --executor ramping-vus `
   --stage 200,30s --stage 1000,10m --stage 0,30s
 
 # 开模型：恒定 2000 QPS，200 个预分配 VU
-gostress run -f examples/shop.yaml --executor constant-arrival-rate `
+crestload run -f examples/shop.yaml --executor constant-arrival-rate `
   --stage 2000,5m --pre-allocated-vus 200
 ```
 

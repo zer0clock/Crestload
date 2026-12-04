@@ -34,8 +34,8 @@ def load(fmt, users):
 
 
 data = {
-    "gostress500": load("conn%d-%d", 500),
-    "gostress1000": load("conn%d-%d", 1000),
+    "crestload500": load("conn%d-%d", 500),
+    "crestload1000": load("conn%d-%d", 1000),
     "locust500": load("locust-conn%d-%d", 500),
 }
 with open(os.path.join(OUT, "connctl.json"), "w") as f:
@@ -50,8 +50,8 @@ with open(os.path.join(OUT, "connctl.csv"), "w", newline="") as f:
 
 fig, axes = plt.subplots(1, 3, figsize=(15, 4.6))
 series = [
-    ("gostress500", "gostress @500 VU", "#1f77b4", "o"),
-    ("gostress1000", "gostress @1000 VU", "#1f77b4", "s"),
+    ("crestload500", "crestload @500 VU", "#1f77b4", "o"),
+    ("crestload1000", "crestload @1000 VU", "#1f77b4", "s"),
     ("locust500", "Locust @500 VU", "#2ca02c", "^"),
 ]
 for ax, key, title, ylabel in [

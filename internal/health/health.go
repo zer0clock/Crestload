@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"gostress/internal/model"
-	"gostress/internal/platform"
+	"crestload/internal/model"
+	"crestload/internal/platform"
 )
 
 const (

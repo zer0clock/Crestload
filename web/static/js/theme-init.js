@@ -1,7 +1,7 @@
 // Early theme bootstrap: runs as a classic blocking script in <head> so the
 // correct theme is applied before the first paint. Kept dependency-free.
 (function () {
-  var KEY = 'gostress.theme';
+  var KEY = 'crestload.theme';
   var THEMES = ['light', 'dark'];
 
   function resolveTheme(stored) {
@@ -25,7 +25,7 @@
 
   // Test hook: lets the Node unit suite drive every branch of the bootstrap
   // without changing how the browser loads this classic script.
-  window.__gostressThemeInit = {
+  window.__crestloadThemeInit = {
     themes: THEMES,
     resolveTheme: resolveTheme,
     applyInitialTheme: applyInitialTheme,

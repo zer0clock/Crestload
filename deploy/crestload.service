@@ -1,0 +1,33 @@
+# Crestload Web 控制台 / API 的 systemd 单元（Linux 直接部署）。
+# 安装：deploy/install-linux.sh，或手工复制到 /etc/systemd/system/crestload.service。
+# 默认只监听回环地址；需要局域网访问时同时修改 --listen 与 --allow-remote，
+# 并且放在反向代理或 SSH 隧道之后（服务本身没有鉴权）。
+
+[Unit]
+Description=Crestload load testing console
+Documentation=https://github.com/zer0clock/Crestload
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=crestload
+Group=crestload
+WorkingDirectory=/var/lib/crestload
+ExecStart=/usr/local/bin/crestload serve --listen 127.0.0.1:8089 --data-dir /var/lib/crestload/data --log-level info
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=30
+
+# 压测需要大量并发连接；宿主 hard limit 较小时请下调。
+LimitNOFILE=1048576
+
+# 基础加固：只允许写数据目录，禁止提权与访问其它家目录。
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/crestload
+
+[Install]
+WantedBy=multi-user.target

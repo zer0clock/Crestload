@@ -49,7 +49,7 @@
 - `--pprof <addr>`（`serve` 与 `run`，默认关闭）：独立 `net/http/pprof` 监听，非 loopback 绑定会打印警告。
 
 ### S6 容器部署形态 ✅
-- 新增 `docker-compose.host.yml` 与 `deploy/sysctl-99-gostress.conf`。
+- 新增 `docker-compose.host.yml` 与 `deploy/sysctl-99-crestload.conf`。
 - `docs/docker.md`、`docs/operations.md` 补充 host 网络取舍、端口耗尽排查、pprof 抓取。
 
 ### S7 回归验证 ⚠️（部分）
@@ -98,10 +98,10 @@
 
 - `scripts/check.ps1` → gofmt/vet/`go test ./...`/`go test -race ./...`/build/cross build（linux/amd64）全部通过，`all checks passed`。
 - `node scripts/harness/check-all.mjs` → dependencies / sizes / logging / naming / docs / coverage / ui 七组全 PASS。
-- 覆盖率（profile 实测）：engine 100%、metrics 100%、health 100%、hostmon 100%、control 100%、exec 100%、model 100%、platform 100%、cmd/gostress 100%、examples/mockapi 100%。
+- 覆盖率（profile 实测）：engine 100%、metrics 100%、health 100%、hostmon 100%、control 100%、exec 100%、model 100%、platform 100%、cmd/crestload 100%、examples/mockapi 100%。
 - 现场复现（Windows，见根因分析 §6）：2000 VU / timeout 1s / 45s → 97,705 次尝试；`cpu` 0.06–0.23（峰值 1.8 核），相邻差分 >0.3 的次数 0；`mutex_wait_ms` 峰值 1,109.9；`goroutines_created` 峰值 11,331/s。
 
-服务端部署（2026-11-30）：交叉编译 linux/amd64（version=dev-20261130）→ 服务器 /opt/gostress/app/dist → `Dockerfile.prebuilt` 重建 `gostress:dev`（旧镜像保留为 `gostress:prev`）→ 切 host 网络重建容器。容器 healthy，`gostress version` = dev-20261130，`--pprof` 可用；`ss` 显示 gostress 直接监听 8089（无 docker-proxy）。
+服务端部署（2026-11-30）：交叉编译 linux/amd64（version=dev-20261130）→ 服务器 /opt/crestload/app/dist → `Dockerfile.prebuilt` 重建 `crestload:dev`（旧镜像保留为 `crestload:prev`）→ 切 host 网络重建容器。容器 healthy，`crestload version` = dev-20261130，`--pprof` 可用；`ss` 显示 crestload 直接监听 8089（无 docker-proxy）。
 
 对照实验（同脚本同目标）：1,000 VU 时 bridge 24,811 QPS / 生成端 1.62 核 vs host 24,261 QPS / 0.66 核（吞吐相同，host 省 2.5 倍 CPU）；3,000 VU 时 9,559 QPS、失败 4.91% 全为目标侧 `ws_dial_timeout`，生成端仅 0.09 核、`generator_limited=false`、`local_socket=0`。换算约 27µs CPU/请求，说明正常发压路径离上限很远。
 

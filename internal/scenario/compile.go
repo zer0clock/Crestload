@@ -10,7 +10,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 const (

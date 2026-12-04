@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"time"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 // rocketMQProducer is the run-scoped producer surface (seam for tests).

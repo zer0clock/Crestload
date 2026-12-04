@@ -10,8 +10,8 @@ import (
 
 	sqlmock "github.com/DATA-DOG/go-sqlmock"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func mysqlRuntime(t *testing.T, pool sqlPool) (*Runtime, exec.Connection) {

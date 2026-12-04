@@ -1,6 +1,10 @@
-# gostress HTTP API (v1)
+# Crestload HTTP API (v1)
 
 Base URL: `/api/v1`. All JSON unless noted. Error shape:
+
+Crestload naming: report environment metadata uses `crestload_version`, and `/metrics`
+uses the `crestload_*` prefix. See [migration notes](operations.md#crestload-名称迁移)
+when upgrading external consumers.
 
 ```json
 {"error":{"code":"run_active","message":"a run is already active"}}
@@ -35,7 +39,7 @@ Types come from `internal/model/types.go`:
 
 | method | path | body / response |
 |---|---|---|
-| GET | /runs?limit=50&offset=0 | `{"items":[RunSummary...],"total":N}` |
+| GET | /runs?limit=50&offset=0&status=&q= | `{"items":[RunSummary...],"total":N}`；limit 1–200；status 精确匹配运行状态；q 对 run_id/name/script_name 做不区分大小写子串匹配；total 为筛选后总数 |
 | POST | /runs | RunConfig -> Snapshot (202); 409 if active |
 | GET | /runs/active | Snapshot or `null` |
 | GET | /runs/{id}?series=600 | Snapshot; series limited to last N points |
@@ -45,6 +49,7 @@ Types come from `internal/model/types.go`:
 | GET | /runs/{id}/report | Report |
 | GET | /runs/{id}/report.html | 自包含 HTML 报告（text/html） |
 | GET | /runs/{id}/export.zip | application/zip（report.json/html/junit + requests/transactions/series/errors/thresholds/status_codes/timing CSV） |
+| GET | /runs/export.zip?ids=a,b | 批量导出（最多 100 个 run），每个 run 在 zip 内以 `<run_id>/` 目录存放与单 run 导出相同的条目；空 ids 400，未知 run 404 |
 | DELETE | /runs/{id} | `{"ok":true}` |
 
 RunConfig fields (JSON): script_id, name, base_url, ws_base_url, users, spawn_rate,

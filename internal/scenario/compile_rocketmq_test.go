@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func TestCompileRocketMQScenario(t *testing.T) {

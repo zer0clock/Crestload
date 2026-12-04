@@ -3,7 +3,7 @@ package control
 import (
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // abortGrace bounds how long the run loop waits for the engine to wind down

@@ -14,7 +14,7 @@
   15.14/16 核、调度 p99 168ms、27,296 次退避。压测机是**第二瓶颈**，不是第一阶段瓶颈。
 - 可控复现（1500 VU / timeout 500ms / 完全不响应的黑盒靶机）：22,518 次 `local_socket`、
   9.92 核；20s CPU profile **98.44% 在 `syscall.connect`**——端口池满后单次失败 connect
-  约 20ms CPU（内核端口扫描），不是 gostress 热路径。
+  约 20ms CPU（内核端口扫描），不是 crestload 热路径。
 - 主机侧：sysctl 未应用（28,232 端口、`tcp_tw_reuse=2`）、governor=powersave、唯一上联是 WiFi。
 
 ## 切片与状态
@@ -38,7 +38,7 @@
   稳态 1000 VU 的单价与历史一致（见验证 E2）。
 
 ### S5 主机调优与部署 ✅
-- 应用 `deploy/sysctl-99-gostress.conf`（64,512 端口、tw_reuse=1、tw_buckets 262144、somaxconn 65535、conntrack 1048576）；
+- 应用 `deploy/sysctl-99-crestload.conf`（64,512 端口、tw_reuse=1、tw_buckets 262144、somaxconn 65535、conntrack 1048576）；
 - governor=performance；cross 产物 gzip 上传（rz 上传 33MB 会超时）；
 - `Dockerfile.prebuilt` 重建镜像，host 网络 + `docker-compose.pprof.yml` 重启。
 
@@ -59,8 +59,8 @@
 ## 风险与回滚
 | 风险 | 处置 |
 |---|---|
-| sysctl 影响同机其它服务 | 只改端口/TIME_WAIT/backlog/conntrack；回滚删除 `/etc/sysctl.d/99-gostress.conf` 后 `sysctl --system` |
-| 新镜像异常 | `docker tag gostress:prev gostress:dev` + 重建容器 |
+| sysctl 影响同机其它服务 | 只改端口/TIME_WAIT/backlog/conntrack；回滚删除 `/etc/sysctl.d/99-crestload.conf` 后 `sysctl --system` |
+| 新镜像异常 | `docker tag crestload:prev crestload:dev` + 重建容器 |
 | 10s 退避改变负载语义 | 仅 `local_socket`；`shed_iterations`/notes/validity 显性 |
 | contention 采样影响 CPU 对比 | 默认关闭；容量对比禁用 |
 
@@ -73,8 +73,8 @@
 门禁：`scripts/check.ps1` → gofmt/vet/test/race/build/cross 全部通过（`all checks passed`）；
 `node scripts/harness/check-all.mjs` 7/7 PASS，覆盖率 100%。
 
-部署：linux/amd64 sha256 `09a5ffee…` → `/opt/gostress/app/dist` → `Dockerfile.prebuilt` 重建
-`gostress:dev`（旧镜像保留 `gostress:prev`）→ host 网络 + `docker-compose.pprof.yml` 重启；
+部署：linux/amd64 sha256 `09a5ffee…` → `/opt/crestload/app/dist` → `Dockerfile.prebuilt` 重建
+`crestload:dev`（旧镜像保留 `crestload:prev`）→ host 网络 + `docker-compose.pprof.yml` 重启；
 `environment.limits` 回显 64,512 端口、`tcp_tw_reuse=1`、somaxconn 65535。
 验证结束后用不带 pprof 覆盖的 compose 命令重启，恢复常驻形态；`docker-compose.pprof.yml` 保留在服务器供复现。
 

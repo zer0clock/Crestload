@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 // DefaultInterval is used when the config does not set one.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/model"
+	"crestload/internal/model"
 )
 
 func promServer(t *testing.T, handler func(query string, w http.ResponseWriter)) *httptest.Server {

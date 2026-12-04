@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"gostress/internal/control"
-	"gostress/internal/model"
+	"crestload/internal/control"
+	"crestload/internal/model"
 )
 
 func runStreamRequest(id string) *http.Request {

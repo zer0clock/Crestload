@@ -12,8 +12,8 @@ import (
 
 	"github.com/coder/websocket"
 
-	"gostress/internal/exec"
-	"gostress/internal/model"
+	"crestload/internal/exec"
+	"crestload/internal/model"
 )
 
 func wsTestServer(t *testing.T, handler func(ctx context.Context, c *websocket.Conn)) *httptest.Server {

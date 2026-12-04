@@ -6,7 +6,7 @@ import (
 
 	"github.com/tidwall/gjson"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 // Check validates status, performs extraction and assertions for one response.

@@ -1,6 +1,6 @@
 # 5000 并发压测：压测机受限根因分析
 
-> 样本：`服务器压测日志/run_20261130_014310_10468413c1.zip`（report.json / series.csv / errors.csv）。
+> 样本：运行归档 `run_20261130_014310_10468413c1.zip`（report.json / series.csv / errors.csv），含内网地址与主机信息，未随仓库发布。
 > 复现环境：压测机 192.0.2.123，目标 192.0.2.107:8080，2026-11-30。
 > 所有数字均来自归档或本次实测，命令与产物路径见第 7 节。
 
@@ -8,7 +8,7 @@
 
 | 项 | 值 |
 |---|---|
-| gostress | dev-20261130（go1.27.4） |
+| crestload | dev-20261130（go1.27.4） |
 | 拓扑 | 压测机 192.0.2.123（i7-12650H，16 线程，31.8GB，容器 host 网络，WiFi wlp4s0），目标 192.0.2.107:8080 |
 | 负载 | users=5000，spawn_rate=10/s，duration=600s，实际 539s 中止 |
 | 脚本 | HTTP×3 + WS×2（ws-echo/ws-fixed 均 reuse），transaction 权重 3:1:3:1 |
@@ -29,7 +29,7 @@
 ## 3. 判定：谁先成为瓶颈
 
 1. **t<216s 不是压测机**：33k QPS 只占 1.76 核；早期波动期间生成端 CPU 反而下降，p95 尖峰来自目标/链路。
-2. **t≈216s 的断崖是目标侧**：QPS 掉到 1/8 时生成端 CPU 只有 0.02 核、调度 p99 0.1ms，gostress 几乎空闲；同一时刻开始出现 5s 的 WS 握手超时。
+2. **t≈216s 的断崖是目标侧**：QPS 掉到 1/8 时生成端 CPU 只有 0.02 核、调度 p99 0.1ms，crestload 几乎空闲；同一时刻开始出现 5s 的 WS 握手超时。
 3. **t≈447s 起压测机才是硬瓶颈**：15.14/16 核、调度 p99 168ms、27,296 次主动退避、端口耗尽。报告的 `validity.ok=false` 与 `generator_reasons=[ephemeral_port_exhaustion]` 是正确的。
 4. 因此“5000 并发后频繁失败”= **目标 WS 不稳定触发连接 churn，叠加压测机端口耗尽后的自伤**；不能据此判定 .107 的容量。
 
@@ -54,7 +54,7 @@
 | sched p99 | 2.1ms |
 | 20s CPU profile | **98.44% 样本在 `syscall.connect`**（`internal/runtime/syscall/linux.Syscall6`） |
 
-结论：端口耗尽后，每次 connect 都要在内核里扫描整个已满的端口区间，**单次失败 connect 约 20ms CPU**（9.92 核 ÷ 约 500 次失败/秒）。这解释了归档里为什么只要约 1,200 次/秒的本地失败就能烧满 15 核——**CPU 不在 gostress 的请求热路径，而在内核的端口分配失败路径**。
+结论：端口耗尽后，每次 connect 都要在内核里扫描整个已满的端口区间，**单次失败 connect 约 20ms CPU**（9.92 核 ÷ 约 500 次失败/秒）。这解释了归档里为什么只要约 1,200 次/秒的本地失败就能烧满 15 核——**CPU 不在 crestload 的请求热路径，而在内核的端口分配失败路径**。
 
 同样的机制也解释了对照实验（E0'）：没有端口耗尽、但目标是 100% 即时 connection refused 时，3000 VU 可在 60s 内制造 1,000 万次失败、17 万 QPS 的空转，生成端 14.8 核——失败重试本身就是负载。
 
@@ -62,7 +62,7 @@
 
 | 层 | 改动 |
 |---|---|
-| 主机 | 应用 `deploy/sysctl-99-gostress.conf`：端口 1024–65535（64,512）、`tcp_tw_reuse=1`、tw_buckets 262144、somaxconn 65535、conntrack 1048576；CPU governor 改 `performance`（PL1 仍为 45W） |
+| 主机 | 应用 `deploy/sysctl-99-crestload.conf`：端口 1024–65535（64,512）、`tcp_tw_reuse=1`、tw_buckets 262144、somaxconn 65535、conntrack 1048576；CPU governor 改 `performance`（PL1 仍为 45W） |
 | 预检 | 端口预算改为“每 VU 常驻 socket（HTTP 1 + reuse WS N）+ churn”，并按 `tcp_tw_reuse` 折减；文案给出精确修复命令 |
 | 生成端自保 | shed 风暴窗（成功不再立刻解锁）；本地资源失败时释放空闲连接；退避上限 2s→**10s**，避免对必然失败的 connect 每秒重试 |
 | 诊断 | `--pprof` 同时开启 mutex/block 采样；新增 `docker-compose.pprof.yml` |

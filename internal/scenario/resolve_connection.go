@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strings"
 
-	"gostress/internal/exec"
+	"crestload/internal/exec"
 )
 
 func resolveConnection(def *ConnectionDef, env func(string) string) (exec.Connection, error) {

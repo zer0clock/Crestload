@@ -2,7 +2,10 @@
 // metrics collector, persistence layer, HTTP API and the embedded web UI.
 package model
 
-import "time"
+import (
+	"strings"
+	"time"
+)
 
 // RunStatus is the lifecycle state of a load test run.
 type RunStatus string
@@ -361,6 +364,10 @@ type SeriesPoint struct {
 	MutexWaitMS       float64 `json:"mutex_wait_ms,omitempty"`
 	LocalSocketErrors int64   `json:"local_socket_errors,omitempty"`
 	ShedIterations    int64   `json:"shed_iterations,omitempty"`
+
+	// Partial marks the final bucket of a run: it covers less than one full
+	// second, so current-rate windows must not give it a full second's weight.
+	Partial bool `json:"partial,omitempty"`
 }
 
 // ErrorStat aggregates one class of error.
@@ -458,20 +465,33 @@ type RunSummary struct {
 	ScriptType       ScriptType  `json:"script_type"`
 }
 
+// RunListFilter narrows a run history listing. The zero value selects every
+// run. Status matches the run status exactly (case-insensitive); Query is a
+// case-insensitive substring matched against the run id, name and script name.
+type RunListFilter struct {
+	Status string
+	Query  string
+}
+
+// Empty reports whether the filter selects every run.
+func (f RunListFilter) Empty() bool {
+	return f.Status == "" && strings.TrimSpace(f.Query) == ""
+}
+
 // Environment captures the generator host for reproducibility.
 type Environment struct {
-	Hostname        string            `json:"hostname"`
-	OS              string            `json:"os"`
-	Arch            string            `json:"arch"`
-	CPUs            int               `json:"cpus"`
-	GoVersion       string            `json:"go_version"`
-	GostressVersion string            `json:"gostress_version"`
-	StartedAt       time.Time         `json:"started_at"`
-	Limits          map[string]string `json:"limits,omitempty"`
-	CPUModel        string            `json:"cpu_model,omitempty"`
-	MemoryTotalMB   float64           `json:"memory_total_mb,omitempty"`
-	KernelVersion   string            `json:"kernel_version,omitempty"`
-	UptimeSeconds   uint64            `json:"uptime_seconds,omitempty"`
+	Hostname         string            `json:"hostname"`
+	OS               string            `json:"os"`
+	Arch             string            `json:"arch"`
+	CPUs             int               `json:"cpus"`
+	GoVersion        string            `json:"go_version"`
+	CrestloadVersion string            `json:"crestload_version"`
+	StartedAt        time.Time         `json:"started_at"`
+	Limits           map[string]string `json:"limits,omitempty"`
+	CPUModel         string            `json:"cpu_model,omitempty"`
+	MemoryTotalMB    float64           `json:"memory_total_mb,omitempty"`
+	KernelVersion    string            `json:"kernel_version,omitempty"`
+	UptimeSeconds    uint64            `json:"uptime_seconds,omitempty"`
 }
 
 // ReportSchemaVersion is the current persisted report schema. Readers must
