@@ -9,7 +9,7 @@ Crestload 是用 Go 编写的单机压测工具，将命令行、Web 控制台�
 
 适用场景：上线前的容量验证、协议链路回归、CI 中的性能门禁，以及“到底是服务慢还是压测机慢”的现场排查。
 
-<p align="center"><img src="docs/screenshots/2026-12-04-release/home.png" alt="Crestload 控制台概览" width="100%"></p>
+<p align="center"><img src="docs/screenshots/2026-12-04-server/home.png" alt="Crestload 控制台概览" width="100%"></p>
 
 ## 目录
 
@@ -204,17 +204,17 @@ docker compose logs -f crestload
 | 对比 | `#/compare/<run_a>/<run_b>` | 两次运行的指标差异与回归判断 |
 
 界面是原生 ES Modules 加本地 ECharts，没有运行时构建步骤，深浅主题跟随本地偏好。
-下面是 2026-12-04 发布验证时的界面截图（示例场景 `shop.yaml` 压仓库自带的 `mockapi` 演示服务）：
+下面是 2026-12-04 在 Linux 服务器（Ubuntu 24.04，16 核）上完成部署验证后的界面截图：50 VU 混合请求压本机靶机，报告 QPS 14 万。
 
 | 场景编排 | 脚本开发 |
 | --- | --- |
-| <img src="docs/screenshots/2026-12-04-release/scenario.png" width="100%"> | <img src="docs/screenshots/2026-12-04-release/scripts.png" width="100%"> |
+| <img src="docs/screenshots/2026-12-04-server/scenario.png" width="100%"> | <img src="docs/screenshots/2026-12-04-server/scripts.png" width="100%"> |
 | **历史与批量操作** | **压测机资源** |
-| <img src="docs/screenshots/2026-12-04-release/history.png" width="100%"> | <img src="docs/screenshots/2026-12-04-release/host.png" width="100%"> |
+| <img src="docs/screenshots/2026-12-04-server/history.png" width="100%"> | <img src="docs/screenshots/2026-12-04-server/host.png" width="100%"> |
 
 单次运行报告：
 
-<img src="docs/screenshots/2026-12-04-release/report.png" alt="运行报告" width="100%">
+<img src="docs/screenshots/2026-12-04-server/report.png" alt="运行报告" width="100%">
 
 更早阶段的验证截图保留在 `docs/screenshots/` 的其它目录，部分仍是改名前的视觉，只作证据留档。
 
