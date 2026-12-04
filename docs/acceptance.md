@@ -198,7 +198,7 @@ scenario 80.2% · script 81.5% · store 71.0%
 
 | ID | 状态 | 证据 |
 |---|---|---|
-| U1 新视觉 | 通过 | Mission Control shell：左侧 sidebar + 顶栏 + 深/浅主题 + 内联图标 + 新设计令牌；无外部字体/CDN；截图 docs/screenshots/home-dark.png、home-light.png。 |
+| U1 新视觉 | 通过 | Mission Control shell：左侧 sidebar + 顶栏 + 深/浅主题 + 内联图标 + 新设计令牌；无外部字体/CDN（早期截图未随仓库分发）。 |
 | U2 实时图表 | 通过 | 首页 2 个压测机迷你图；运行页 9 个 ECharts（4 业务 + 4 系统 + 1 gauge）；1Hz；CDP 检查 canvas 全部非空（painted 9/9）。 |
 | U3 压测机页面 | 通过 | #/host 无需运行；实时 CPU/内存/磁盘/网络/IO/进程；每核 CPU 面板（使用率/峰值/饱和核心）；1m/5m/15m；7 图 + 3 gauge；真实 host API 联调通过。 |
 | U4 图表完整性 | 通过 | ECharts 统一 tooltip/legend/单位/时间轴；CDP 对首页/运行/host/报告逐页检查 painted canvas；无静默空白图。 |
@@ -227,7 +227,7 @@ go vet ./...
 
 # UI
 # node --check 20 个 ES module 全通过
-# 临时 mock API + headless Chrome CDP：50/50 PASS，见 docs/screenshots/verify-results.json
+# 临时 mock API + headless Chrome CDP：50/50 PASS（验证产物未随仓库分发）
 
 # 真实二进制 UI 冒烟
 # serve + examples/mockapi + 50 VU shop 25s

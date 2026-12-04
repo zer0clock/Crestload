@@ -60,10 +60,7 @@
 
 Mission Control 风格的新 UI，ECharts 6.1.0 本地 vendor，无 CDN/Node 构建。截图：
 
-- docs/screenshots/home-dark.png、home-light.png
-- docs/screenshots/run-dark.png
-- docs/screenshots/host-dark.png
-- docs/screenshots/report-dark.png、scripts-dark.png、history-dark.png
+- 界面截图见 README 与 `docs/screenshots/2026-12-04-server/`（早期截图未随仓库分发）
 
 ### hostmon 开销（本机 i7-4790 / Windows 11）
 

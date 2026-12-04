@@ -216,7 +216,7 @@ docker compose logs -f crestload
 
 <img src="docs/screenshots/2026-12-04-server/report.png" alt="运行报告" width="100%">
 
-更早阶段的验证截图保留在 `docs/screenshots/` 的其它目录，部分仍是改名前的视觉，只作证据留档。
+截图只保留本次服务器部署的一组；更早阶段（含改名前界面）的截图不再随仓库分发。
 
 ## 命令行与 CI
 

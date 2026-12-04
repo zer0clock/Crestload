@@ -89,5 +89,5 @@
 
 - 所有 JS 文件 node --check 通过。
 - 使用临时 mock API + 本地静态服务器（或 headless Chrome/CDP）验证：首页图表、host 页图表、运行页 SSE/图表、主题切换、1024/390 布局。
-- 视觉截图（深/浅）保存到 docs/screenshots/：home-dark、home-light、run-dark、host-dark、report-dark。
+- 视觉截图（深/浅）早期保存在 `docs/screenshots/`；早期证据已移除，当前截图见 README 与 `docs/screenshots/2026-12-04-server/`。
 - 不修改 Go 文件、go.mod、docs 以外的文件。

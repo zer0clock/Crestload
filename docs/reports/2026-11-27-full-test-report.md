@@ -92,26 +92,26 @@
 
 ## 4. 浏览器 UI 测试
 
-方法：DSH agent 浏览器（CDP）真实交互 + 无障碍树断言 + 截图取证。截图存于 [docs/screenshots/2026-11-27-ui](../screenshots/2026-11-27-ui/)。
+方法：DSH agent 浏览器（CDP）真实交互 + 无障碍树断言 + 截图取证。截图未随仓库分发。
 
 | # | 页面/流程 | 验证内容 | 结果 | 证据 |
 |---|---|---|---|---|
-| 1 | 首页 `#/` | 布局、导航、API 连接、脚本选择、表单填写、2 张压测机曲线、阈值/负载模型折叠面板 | PASS | [01-home-dark.png](../screenshots/2026-11-27-ui/01-home-dark.png) |
+| 1 | 首页 `#/` | 布局、导航、API 连接、脚本选择、表单填写、2 张压测机曲线、阈值/负载模型折叠面板 | PASS | — |
 | 2 | 首页 → 启动压测 | 选中 v2 场景、base_url、users/duration → 自动跳转运行页 | PASS | 运行页 URL/实时数据 |
-| 3 | 运行页 `#/runs/{id}` | SSE 实时 9 张图（业务 4 + 压测机 5）、KPI、预检信息、报告/导出入口 | PASS | [02-run-live.png](../screenshots/2026-11-27-ui/02-run-live.png) |
-| 4 | 报告页 `#/report/{id}` | 9 张静态图、有效性/容量卡片、请求/事务/错误 tabs、状态码分布（200 x98838 / 201 x14190）、运行配置 | PASS（**缺阈值展示**，见 §5.3） | [03-report-spa.png](../screenshots/2026-11-27-ui/03-report-spa.png) |
-| 5 | 自包含 HTML 报告 | 结论/关键指标/SVG 趋势/阈值表/容量点/请求表（含 P99.9）/事务表/延迟分解/状态码；阈值 PASS 与 FAIL 两种 | PASS | [04-report-html-pass.png](../screenshots/2026-11-27-ui/04-report-html-pass.png)、[05-report-html-threshold-fail.png](../screenshots/2026-11-27-ui/05-report-html-threshold-fail.png) |
+| 3 | 运行页 `#/runs/{id}` | SSE 实时 9 张图（业务 4 + 压测机 5）、KPI、预检信息、报告/导出入口 | PASS | — |
+| 4 | 报告页 `#/report/{id}` | 9 张静态图、有效性/容量卡片、请求/事务/错误 tabs、状态码分布（200 x98838 / 201 x14190）、运行配置 | PASS（**缺阈值展示**，见 §5.3） | — |
+| 5 | 自包含 HTML 报告 | 结论/关键指标/SVG 趋势/阈值表/容量点/请求表（含 P99.9）/事务表/延迟分解/状态码；阈值 PASS 与 FAIL 两种 | PASS | — |
 | 6 | 阈值失败端到端 | 首页阈值输入 `qps > 999999` → 运行 → API passed=false、HTML 报告“门禁失败（1/1 条阈值未通过）”、阈值表 FAIL | PASS | 同上 |
-| 7 | 历史 `#/history` | 汇总卡、筛选/搜索、行操作（报告/导出/删除）、多选对比 | PASS | [09-history.png](../screenshots/2026-11-27-ui/09-history.png) |
-| 8 | 历史 → 对比 | 勾选 2 个运行 → “对比选中 2” → 跳转 `#/compare/a/b` | PASS | [10-compare-light.png](../screenshots/2026-11-27-ui/10-compare-light.png) |
+| 7 | 历史 `#/history` | 汇总卡、筛选/搜索、行操作（报告/导出/删除）、多选对比 | PASS | — |
+| 8 | 历史 → 对比 | 勾选 2 个运行 → “对比选中 2” → 跳转 `#/compare/a/b` | PASS | — |
 | 9 | 对比页 | 5 项指标差异、改善/回归/持平徽章、交换方向、运行标识 | PASS（面包屑缺陷，见 §5.4） | 同上 |
 | 10 | 场景列表 `#/scenario` | 列表、新建/导入入口 | PASS | — |
-| 11 | 场景构建器 | 事务/接口/连接/场景设置四区；拖拽组件与步骤排序；场景概览权重；场景 JSON；客户端预检通过；服务端校验通过 | PASS | [06-scenario-builder-transactions.png](../screenshots/2026-11-27-ui/06-scenario-builder-transactions.png)、[07-scenario-builder-endpoints.png](../screenshots/2026-11-27-ui/07-scenario-builder-endpoints.png) |
+| 11 | 场景构建器 | 事务/接口/连接/场景设置四区；拖拽组件与步骤排序；场景概览权重；场景 JSON；客户端预检通过；服务端校验通过 | PASS | — |
 | 12 | 场景构建器错误路径 | 默认超时改为 100000000 → 服务端校验失败（defaults.timeout_ms must be between 100 and 300000）、红色错误、未保存标记、失败 toast | PASS（客户端预检未拦截，见 §5.7） | 同会话截图 |
-| 13 | 脚本列表/编辑器 `#/scripts` | 列表、搜索、编辑器打开、服务端校验通过（流程 2/任务 2/请求 4/事务 2） | **FAIL（显示缺陷，见 §5.1）** | [13-script-editor-escaped-quotes.png](../screenshots/2026-11-27-ui/13-script-editor-escaped-quotes.png) |
-| 14 | 压测机 `#/host` | 10 张图（3 仪表盘 + 7 趋势）、健康告警横幅（CPU>90%）、Windows load N/A、1m/5m/15m 范围 | PASS | [08-host-page.png](../screenshots/2026-11-27-ui/08-host-page.png) |
-| 15 | 中止运行 | 运行中点“中止” → 二次确认弹窗 → 确认 → 状态“已中止”、toast、API status=aborted、报告 validity=false 并给出原因 | PASS | [12-run-aborted.png](../screenshots/2026-11-27-ui/12-run-aborted.png) |
-| 16 | 深浅主题 | 一键切换，首页/对比页均正常渲染 | PASS | [11-home-light.png](../screenshots/2026-11-27-ui/11-home-light.png) |
+| 13 | 脚本列表/编辑器 `#/scripts` | 列表、搜索、编辑器打开、服务端校验通过（流程 2/任务 2/请求 4/事务 2） | **FAIL（显示缺陷，见 §5.1）** | — |
+| 14 | 压测机 `#/host` | 10 张图（3 仪表盘 + 7 趋势）、健康告警横幅（CPU>90%）、Windows load N/A、1m/5m/15m 范围 | PASS | — |
+| 15 | 中止运行 | 运行中点“中止” → 二次确认弹窗 → 确认 → 状态“已中止”、toast、API status=aborted、报告 validity=false 并给出原因 | PASS | — |
+| 16 | 深浅主题 | 一键切换，首页/对比页均正常渲染 | PASS | — |
 
 **未覆盖**：视口 1024/390 响应式断点、浏览器 console error 捕获、真实移动端触控、屏幕阅读器语义回归（工具限制，见 §8）。
 
@@ -259,7 +259,7 @@
   - %TEMP%\harness-check.log、%TEMP%\harness-check-run2.log
   - %TEMP%\crestload-check-final-342a23c450bf44588d636b78b1f9feaa.log
   - %TEMP%\crestload-e2e-pwsh7-762ad6a4316b49d4a86c96145c44bd85.log
-- UI 截图：[docs/screenshots/2026-11-27-ui/](../screenshots/2026-11-27-ui/)（13 张，覆盖上表）。
+- UI 截图：13 张（覆盖上表），未随仓库分发。
 - 被测二进制：`dist/ui-test/crestload.exe`（本次源码构建，serve 127.0.0.1:18089，data-dir `dist/ui-test/data`）；目标 `examples/mockapi`（18080）。
 
 ---

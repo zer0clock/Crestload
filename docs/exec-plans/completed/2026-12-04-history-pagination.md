@@ -88,7 +88,7 @@
 - 状态=已完成 → 78 条且徽章一致；搜索 srv10k → 1 条；重置 → 87 条。
 - 批量删除弹窗文案正确，取消后数据不变；console error 为 0。
 
-截图：[history-pagination-dark.png](../../screenshots/history-pagination-dark.png)
+截图：历史页分页与批量操作（早期截图未随仓库分发）。
 
 ## 风险与遗留
 
