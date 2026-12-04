@@ -49,6 +49,7 @@ Name: "addtopath"; Description: "把 Crestload 加入当前用户 PATH"; GroupDe
 [Files]
 Source: "..\..\dist\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#MyAppName} 控制台"; Filename: "{app}\{#MyAppExeName}"; Parameters: "serve"; WorkingDir: "{userdocs}"; IconFilename: "{app}\{#MyAppExeName}"; Comment: "启动 Crestload Web 控制台"
